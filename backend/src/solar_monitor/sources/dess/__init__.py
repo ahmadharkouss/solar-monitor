@@ -1,0 +1,1 @@
+"""SmartESS / DessMonitor cloud adapter."""

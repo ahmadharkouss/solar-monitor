@@ -1,0 +1,58 @@
+# System constants and runtime settings. Change these here, never in code.
+# Relative paths are resolved against this file's folder.
+
+source: dess_cloud           # data source; later: pi30_local
+system:
+  battery:
+    model: Felicity Solar LPBF48200-M
+    chemistry: LiFePO4
+    count: 1                 # set to 2 if a second identical battery is added
+    capacity_kwh_each: 9.5
+    capacity_ah_each: 200
+    nominal_v: 51.2
+    charge_v: 57.6
+    usable_fraction: 0.9     # for runtime estimates
+  inverter:
+    model: Voltronic Axpert MKS II 5.6KW-A
+    rated_w: 5600
+    efficiency: 0.92         # for runtime estimates
+    mppt_v_min: 120
+    mppt_v_max: 430
+  pv:
+    panel_count: 11
+    est_panel_w: 390         # estimate, label not yet checked
+  mode_detection:
+    grid_on_min_v: 170       # grid voltage above this => grid present
+
+# Inverter clock / "Timestamp" fields are local wall time in this zone.
+timezone: Asia/Beirut
+
+cloud:
+  base_url: https://api.dessmonitor.com/public/
+  ppr_login_url: https://api.valueclouds.com/ppr/web/dis/account/pub/authSource
+  company_key: bnrl_frRFjEz8Mkn  # public app key used by the DessMonitor/SmartESS apps
+  timeout_s: 45
+  token_cache: .cache/dess_token.json
+  # Optional: pin the device if the account ever has more than one.
+  device_pn: W0024119787797
+  device_sn: ""
+
+poller:
+  interval_s: 300            # never below the cloud refresh rate
+  max_backoff_s: 3600
+  backfill_days: 7           # on start, load cloud history for missing days
+  embedded: true             # api.py runs the poller in a background thread
+
+analytics:
+  max_gap_s: 1200            # samples further apart than this => "no data" gap
+  typical_load_days: 7       # history window for typical off-grid load
+  min_load_w: 30             # below this, load is treated as idle
+  projection_max_h: 72
+
+api:
+  host: 127.0.0.1            # local only; no ports opened to the network
+  port: 8000
+  static_dir: ../frontend/dist   # built dashboard, served at /
+
+storage:
+  sqlite_path: data/solar.db

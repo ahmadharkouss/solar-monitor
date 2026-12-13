@@ -1,0 +1,140 @@
+"""Use cases behind the API: live status, history and daily summary."""
+
+from __future__ import annotations
+
+import statistics
+from dataclasses import asdict
+from datetime import date, datetime, time as dtime, timedelta
+from typing import Any
+
+from ..config import Settings
+from ..domain.battery import BatteryModel, LoadProfile, offgrid_loads
+from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer
+from ..domain.models import Reading
+from ..storage.base import Storage
+
+
+def _opt(obj) -> dict | None:
+    return None if obj is None else asdict(obj)
+
+
+class DashboardService:
+    def __init__(self, storage: Storage, settings: Settings):
+        self.storage = storage
+        self.settings = settings
+        self.tz = settings.timezone
+        a = settings.analytics
+        self.battery = BatteryModel(
+            capacity_kwh=settings.system.battery.capacity_kwh,
+            usable_fraction=settings.system.battery.usable_fraction,
+            inverter_efficiency=settings.system.inverter_efficiency,
+            min_load_w=a.min_load_w,
+            max_projection_h=a.projection_max_h,
+            tz=self.tz,
+        )
+        self.grid = GridAnalyzer(max_gap_s=a.max_gap_s)
+        self.window_s = a.typical_load_days * 86400
+        self.stale_after_s = 3 * max(settings.poller.interval_s, NOMINAL_STEP_S)
+
+    # --------------------------------------------------------------- helpers
+
+    def today(self) -> date:
+        return datetime.now(self.tz).date()
+
+    def day_bounds(self, day: date) -> tuple[int, int]:
+        start = datetime.combine(day, dtime(0), self.tz)
+        end = datetime.combine(day + timedelta(days=1), dtime(0), self.tz)
+        return int(start.timestamp()), int(end.timestamp())
+
+    def _window(self, now: int) -> list[Reading]:
+        return self.storage.range(now - self.window_s, now + 1)
+
+    @staticmethod
+    def _last_hour_loads(window: list[Reading], now: int) -> list[float]:
+        return offgrid_loads([r for r in window if r.ts >= now - 3600])
+
+    def _runtime(self, latest: Reading, window: list[Reading], now: int) -> dict[str, Any]:
+        soc = latest.batt_soc
+        recent = self._last_hour_loads(window, now)
+        profile = LoadProfile.from_readings(window, self.tz)
+        return {
+            "at_current_load": _opt(self.battery.runtime(soc, latest.load_w, now))
+            if latest.mode == "off_grid" else None,
+            "at_recent_load": _opt(self.battery.runtime(soc, statistics.fmean(recent), now))
+            if recent else None,
+            "at_typical_load": _opt(self.battery.runtime(soc, profile.average_load_w, now))
+            if profile.average_load_w else None,
+            "projection": _opt(self.battery.project(now, soc, profile)),
+        }
+
+    # ------------------------------------------------------------- use cases
+
+    def live(self, now: int) -> dict[str, Any]:
+        latest = self.storage.latest()
+        base = {"now": now, "timezone": str(self.tz)}
+        if latest is None:
+            return {**base, "reading": None}
+        window = self._window(now)
+        loads = offgrid_loads(window)
+        recent = self._last_hour_loads(window, now)
+        b = self.battery
+        return {
+            **base,
+            "reading": latest.to_dict(),
+            "age_s": now - latest.ts,
+            "stale": now - latest.ts > self.stale_after_s,
+            "battery": {
+                "capacity_kwh": b.capacity_kwh,
+                "usable_fraction": b.usable_fraction,
+                "inverter_efficiency": b.eff,
+                "soc": latest.batt_soc,
+                "stored_kwh": None if latest.batt_soc is None else round(b.stored_kwh(latest.batt_soc), 2),
+                "usable_kwh": None if latest.batt_soc is None else round(b.usable_kwh(latest.batt_soc), 2),
+            },
+            "load": {
+                "now_w": latest.load_w,
+                "is_house_load": latest.mode == "off_grid",
+                "recent_avg_w": round(statistics.fmean(recent)) if recent else None,
+                "typical_w": round(statistics.fmean(loads)) if loads else None,
+            },
+            "runtime": self._runtime(latest, window, now),
+            "grid": {"mode": latest.mode, "since": self.grid.current_state_since(window)},
+        }
+
+    def history(self, from_ts: int, to_ts: int) -> list[dict[str, Any]]:
+        return [r.to_dict() for r in self.storage.range(from_ts, to_ts)]
+
+    def day_summary(self, day: date, now: int) -> dict[str, Any]:
+        start, end = self.day_bounds(day)
+        readings = self.storage.range(start - self.grid.max_gap_s, end)
+        day_rs = [r for r in readings if start <= r.ts < end]
+        ivs = self.grid.intervals(readings, start, end, now)
+
+        totals = {"grid": 0, "off_grid": 0, "unknown": 0}
+        for iv in ivs:
+            totals[iv.state] += iv.duration_s
+        outages = [iv for iv in ivs if iv.state == "off_grid"]
+        socs = [r.batt_soc for r in day_rs if r.batt_soc is not None]
+        pv_counters = [r.pv_day_kwh for r in day_rs if r.pv_day_kwh is not None]
+        loads = offgrid_loads(day_rs)
+
+        out: dict[str, Any] = {
+            "date": day.isoformat(),
+            "samples": len(day_rs),
+            "pv_kwh": max(pv_counters) if pv_counters else None,  # cloud's daily counter
+            "batt_soc_min": min(socs) if socs else None,
+            "batt_soc_max": max(socs) if socs else None,
+            "grid_on_s": totals["grid"],
+            "off_grid_s": totals["off_grid"],
+            "unknown_s": totals["unknown"],
+            "outages": len(outages),
+            "longest_outage_s": max((o.duration_s for o in outages), default=0),
+            "offgrid_energy_kwh": round(sum(o.energy_kwh or 0 for o in outages), 2),
+            "offgrid_avg_load_w": round(statistics.fmean(loads)) if loads else None,
+            "offgrid_peak_load_w": max(loads) if loads else None,
+            "intervals": [iv.to_dict() for iv in ivs],
+        }
+        latest = self.storage.latest()
+        if latest is not None and start <= now < end:
+            out["runtime"] = self._runtime(latest, self._window(now), now)
+        return out

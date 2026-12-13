@@ -1,0 +1,243 @@
+# solar-monitor
+
+Read-only monitoring for a home off-grid hybrid solar system. It reads from the same Eybond cloud as the
+SmartESS / DessMonitor app and runs **alongside** SmartESS without changing anything.
+
+The dashboard answers first:
+
+- **How long will the battery last?** At the current house load, the last hour's average, your usual load,
+  and an hour-by-hour projection using your typical load and solar for each hour of the day.
+- **When is the grid on or off?** The current state and since when, plus a 24-hour timeline per day
+  with every grid cut, how long it lasted, the battery change and the energy the house used.
+
+It also shows battery, house load and solar charts for the last 24 h.
+
+![Dashboard sections: runtime hero, tiles, runtime table, charts, grid timeline](docs/dashboard.png)
+
+---
+
+## System
+
+| Part | Model | Notes |
+|---|---|---|
+| Inverter | Voltronic Axpert MKS II 5.6KW-A (IPI / Invert Power) | 5600 VA/W, 48 V, MPPT 120–430 V, built-in WiFi datalogger |
+| Battery | Felicity Solar LPBF48200-M, LiFePO4 | 9.5 kWh, 51.2 V, 200 Ah. The count is set in config (a 2nd battery is one line) |
+| PV | 11 panels, one string on PV1 | ~4.2–4.5 kWp (estimate) |
+| Monitoring | SmartESS app → DessMonitor cloud | datalogger PN `W0024119787797` |
+
+**Wiring matters for the data.** When the grid is **on**, the house runs on a separate grid line through a changeover
+switch, so the inverter's "load" (~0 W) is **not** house consumption. The inverter only charges the battery from the
+grid and from solar. When the grid is **off**, the house runs on the inverter and "load" is real house consumption. The app
+detects the mode from grid voltage and only uses load figures from off-grid time.
+
+---
+
+## Quick start
+
+Requirements: Python ≥ 3.11, Node ≥ 20, `make`.
+
+```bash
+make setup                 # venv + Python deps, npm deps, builds the dashboard, creates backend/.env
+$EDITOR backend/.env       # DESS_USERNAME / DESS_PASSWORD = your SmartESS login
+make serve                 # http://127.0.0.1:8000
+```
+
+On first start, the poller loads the cloud's history for recent days (up to `poller.backfill_days`),
+then polls every 5 minutes. Run `make help` for all commands:
+
+| Command | What it does |
+|---|---|
+| `make setup` | Create `backend/.venv`, install backend (editable, with dev extras) and frontend deps, build the dashboard |
+| `make serve` | API + dashboard + embedded poller on `127.0.0.1:8000` |
+| `make poll` | One poll (with history backfill), then exit |
+| `make sample` | Save redacted raw cloud responses to `backend/samples/` (to check units after a cloud change) |
+| `make dev-frontend` | Vite dev server with hot reload on `127.0.0.1:5173`, proxying `/api` to `make serve` |
+| `make build` | Build the dashboard into `frontend/dist` (served by the backend at `/`) |
+| `make test` | Backend tests (pytest) + frontend type-check and build |
+| `make lint` | Frontend lint (oxlint) |
+
+The backend CLI can also be used directly: `backend/.venv/bin/solar-monitor {serve|poll [--once]|sample [--all]} [--config PATH]`.
+
+---
+
+## Project structure
+
+```
+solar-monitor/
+├── Makefile                      common tasks (setup, serve, test, ...)
+├── backend/                      Python package (src layout), FastAPI + SQLite
+│   ├── pyproject.toml            dependencies, `solar-monitor` CLI entry point, pytest config
+│   ├── config.yaml               system constants + runtime settings (no secrets)
+│   ├── .env.example              credentials template → copy to .env (git-ignored)
+│   ├── src/solar_monitor/
+│   │   ├── config.py             typed Settings loaded from config.yaml
+│   │   ├── domain/               pure logic, no I/O
+│   │   │   ├── models.py         Reading, Interval, RuntimeEstimate, Projection
+│   │   │   ├── battery.py        BatteryModel (runtime, projection), LoadProfile
+│   │   │   └── grid.py           detect_mode, GridAnalyzer (on/off intervals)
+│   │   ├── sources/              data in (port + adapters)
+│   │   │   ├── base.py           DataSource protocol, SourceError / RateLimited
+│   │   │   └── dess/             SmartESS / DessMonitor cloud adapter
+│   │   │       ├── client.py     signed HTTP client, token cache, read-only allowlist
+│   │   │       ├── normalize.py  cloud fields → Reading
+│   │   │       └── source.py     DessCloudSource (latest + day history)
+│   │   ├── storage/              data at rest (port + adapter)
+│   │   │   ├── base.py           Storage protocol
+│   │   │   └── sqlite.py         SQLiteStorage
+│   │   ├── services/             use cases
+│   │   │   ├── poller.py         fetch → store loop with backoff and backfill
+│   │   │   └── dashboard.py      live status, history, day summary
+│   │   ├── api/                  HTTP layer
+│   │   │   ├── app.py            create_app() factory, wires everything, serves frontend/dist
+│   │   │   └── routes.py         /api/* endpoints
+│   │   ├── tools/fetch_sample.py redacted raw-response dump
+│   │   └── __main__.py           CLI: serve | poll | sample
+│   ├── tests/                    pytest, one file per layer, fixtures from real responses
+│   └── samples/                  redacted raw cloud responses (reference for field mapping)
+└── frontend/                     React 19 + TypeScript + Vite + Recharts
+    └── src/
+        ├── api/                  types.ts (API response shapes), client.ts (fetch calls)
+        ├── hooks/                useLiveData (live + 24 h history, 1 min refresh), useDaySummary
+        ├── components/           Hero, StatTiles, RuntimeTable, HistoryCharts, GridDayCard, Legend
+        ├── charts/               BatteryChart, PowerChart, GridTimeline + shared chart utils
+        ├── lib/format.ts         time / duration / power formatting (plant timezone)
+        ├── styles/index.css      design tokens (light + dark), layout
+        └── App.tsx               page composition only
+```
+
+### Architecture
+
+The backend follows a ports-and-adapters (hexagonal) layout. Dependencies point inward only:
+
+```
+api  →  services  →  domain
+           │
+           ├──→ sources.base.DataSource  ←── sources/dess   (cloud adapter)
+           └──→ storage.base.Storage     ←── storage/sqlite (SQLite adapter)
+```
+
+- **domain** is plain Python with no I/O, HTTP or framework imports. It is fully unit-tested.
+- **sources** and **storage** are interfaces (`Protocol`s) with swappable adapters, chosen by config in
+  `sources.make_source()` and `storage.make_storage()`.
+- **services** hold the use cases and only depend on the interfaces.
+- **api** is thin: it parses input, calls a service, and returns JSON. `create_app()` is the composition root.
+  Tests inject a temporary database and no poller.
+- **config.py** turns `config.yaml` into frozen dataclasses. Nothing else reads YAML or env vars directly.
+  Credentials are only read when building the cloud client.
+
+Planned extensions plug in without touching the API or frontend:
+
+- **Local source:** a Raspberry Pi + `mpp-solar` on the inverter's USB/RS232 port (Voltronic PI30). Add
+  `sources/pi30/` implementing `DataSource` and set `source: pi30_local`.
+- **InfluxDB:** add `storage/influx.py` implementing `Storage`.
+- **Real house consumption while on grid:** an ESP32 + PZEM / CT clamp would be another `DataSource`.
+
+---
+
+## Configuration
+
+`backend/config.yaml` holds everything except credentials. Relative paths are resolved against the file's folder.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `source` | `dess_cloud` | data source adapter |
+| `system.battery.count` / `capacity_kwh_each` | 1 / 9.5 | total capacity = count × each |
+| `system.battery.usable_fraction` | 0.9 | runtime derating |
+| `system.inverter.efficiency` | 0.92 | DC → AC efficiency for runtime |
+| `system.mode_detection.grid_on_min_v` | 170 | grid voltage above this = grid on |
+| `timezone` | `Asia/Beirut` | the inverter clock's zone; used for days and hours |
+| `cloud.base_url`, `ppr_login_url`, `company_key` | DessMonitor defaults | cloud endpoints (public app key) |
+| `cloud.device_pn` / `device_sn` | datalogger PN | which device to read if the account has several |
+| `cloud.token_cache` | `.cache/dess_token.json` | cached login token (mode 600, git-ignored) |
+| `poller.interval_s` | 300 | poll period (minimum 60 s; the cloud updates about every 5 min) |
+| `poller.max_backoff_s` | 3600 | longest wait after repeated failures |
+| `poller.backfill_days` | 7 | days of cloud history to load when data is missing |
+| `poller.embedded` | true | `serve` also runs the poller in a background thread |
+| `analytics.max_gap_s` | 1200 | samples further apart than this make a "no data" gap |
+| `analytics.typical_load_days` | 7 | window for "usual load" and the hourly profile |
+| `analytics.min_load_w` | 30 | below this the load counts as idle (no runtime shown) |
+| `analytics.projection_max_h` | 72 | projection horizon |
+| `api.host` / `port` | 127.0.0.1 / 8000 | listen address (local only) |
+| `api.static_dir` | `../frontend/dist` | built dashboard served at `/` |
+| `storage.sqlite_path` | `data/solar.db` | database file |
+
+`backend/.env` (from `.env.example`): `DESS_USERNAME`, `DESS_PASSWORD`. Set `SOLAR_MONITOR_CONFIG` to use a different config file.
+
+---
+
+## API
+
+All endpoints are `GET`, return JSON, and use UTC epoch seconds for times.
+
+| Endpoint | Returns |
+|---|---|
+| `/api/live` | latest reading; battery `soc`, `stored_kwh`, `usable_kwh`; load now / last hour / usual; runtime `at_current_load`, `at_recent_load`, `at_typical_load`, `projection` (with SOC points); grid `mode` and `since`; data `age_s` and `stale` |
+| `/api/history?from=&to=` | readings in range. `from`/`to` are ISO 8601 (naive = plant time) or epoch seconds. Default is the last 24 h, max 92 days |
+| `/api/summary/day?date=YYYY-MM-DD` | PV kWh, SOC min/max, grid on / off / unknown seconds, number of cuts, longest cut, energy used on battery, avg/peak off-grid load, `intervals[]` (state, start, end, SOC change, avg load, kWh), and runtime for today |
+| `/api/status` | poller health: last success, consecutive failures, last error, newest stored reading |
+
+Interactive docs: http://127.0.0.1:8000/docs
+
+### Reading fields
+
+`ts`, `source`, `fetched_at`, `pv_w`, `pv_v`, `pv_a`, `pv_day_kwh`, `pv_total_kwh`, `load_w`, `load_va`, `load_pct`,
+`ac_out_v`, `ac_out_hz`, `batt_soc`, `batt_v`, `batt_a`, `batt_w`, `grid_v`, `grid_hz`, `inverter_mode`, `mode`.
+
+---
+
+## How values are derived
+
+| Value | Source / formula |
+|---|---|
+| Data source | `queryDeviceLastData` (live) and `queryDeviceDataOneDayPaging` (history). Both use the same field titles |
+| `pv_w` | PV1 + PV2 charging power (PV2 is unused and reads `-`) |
+| `pv_day_kwh` | the inverter's "Today generation" (Wh ÷ 1000) |
+| `batt_a` | charging current − discharging current: **+ charging, − discharging** (whole amps only) |
+| `batt_w` | `batt_v × batt_a` |
+| `mode` | `grid` if grid voltage ≥ 170 V, else `off_grid`. Falls back to the inverter's own mode ("Line Mode" / "Battery Mode") |
+| `ts` | the inverter's `Timestamp`, read as local time in `timezone`. The cloud's `gts` field is off by the UTC+8 offset and is not used |
+| Runtime | `SOC × capacity × 0.9 ÷ (load ÷ 0.92)`. Example: 600 W from full ≈ 13 h |
+| Projection | 5-minute steps from now, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
+| Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
+| Day PV | the highest daily generation counter seen that day |
+
+Missing values (`-`, `--`, `N/A`) are stored as null. A reading already stored (same timestamp) is not written twice.
+
+---
+
+## Safety and privacy
+
+- **Read-only.** `client.py` only sends actions on a fixed allowlist (`webQueryDeviceEs`, `queryDeviceLastData`,
+  `queryDeviceDataOneDayPaging`, …). Control actions such as `ctrlDevice` are refused before a request is built,
+  and a test checks this.
+- **Polite polling.** Polls happen every 5 min at most. After errors the poller backs off exponentially (longer when
+  rate-limited). History is backfilled at most hourly while data is missing.
+- **No local network traffic.** The app never contacts the inverter's WiFi module. It only talks to the cloud, as SmartESS does.
+- **Secrets.** Credentials only come from `backend/.env`. Only the SHA-1 of the password is kept in memory, never the
+  password itself. The token cache is mode 600. Tokens, signatures and signed URLs are never logged or put in errors.
+  Saved samples are redacted. `.env`, `.cache/` and the database are git-ignored.
+- **Local only.** The API binds to `127.0.0.1`. For remote access, use Tailscale or a Cloudflare Tunnel later.
+
+## Cloud protocol notes
+
+Based on the community clients [andreas-glaser/ha-dessmonitor](https://github.com/andreas-glaser/ha-dessmonitor) and
+[Antoxa1081/home-assistant-dess-monitor](https://github.com/Antoxa1081/home-assistant-dess-monitor).
+
+- **Login:** since Dec 2026 the DESS web app logs in through the PPR / ValueClouds service
+  (`POST …/ppr/web/dis/account/pub/authSource`, `sign = sha1(salt + sha1(pwd) + "authSource")`).
+  The client tries this first and falls back to the legacy `GET ?action=authSource`.
+- **Requests:** `sign = sha1(salt + secret + token + "&action=…&k=v…")`, with values URL-encoded before signing
+  (`@` stays literal).
+- **Errors:** `err=10` means the token expired, and `err=4` with an older token means a migrated account; both trigger
+  one re-login. `err=3/9` means rate-limited. `err=12` means no records. `err=16` means a wrong password.
+- **Token lifetime:** about 7 days for legacy logins, and 1 day assumed for PPR. The client renews an hour early.
+- **Quirks:** some IDs in `querySPDeviceLastData` are mislabelled (PV1 voltage is `bt_voltage_1`, and "Machine Type"
+  says "Grid Tie"). The energy-flow view's `battery_active_power` is always 0. Power is in kW in the device list
+  and energy-flow views, but in W in the flat view. Cloud history for this datalogger starts on 2026-12-13.
+
+## Known limitations
+
+- Battery current has whole-amp resolution (±50 W on battery power). Runtime uses the load figure instead.
+- Cloud data lags the inverter by about 4–5 minutes. The dashboard shows the data's age and flags it when stale.
+- House consumption while the grid is on is not measured (wiring). An ESP32 + CT clamp would add it.
+- "Usual load" and the hourly projection improve as more off-grid history builds up.

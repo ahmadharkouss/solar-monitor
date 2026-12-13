@@ -1,0 +1,45 @@
+{
+  "err": 0,
+  "desc": "ERR_NONE",
+  "dat": {
+    "total": 1,
+    "page": 0,
+    "pagesize": 50,
+    "device": [
+      {
+        "devalias": "DEV17971553038783",
+        "sn": "DEV1A26ECDB7D981E9",
+        "deviceSn": "96332206103034",
+        "status": 2,
+        "brand": 0,
+        "devtype": "",
+        "collalias": "W0024119787797",
+        "pn": "W0024119787797",
+        "devaddr": 1,
+        "devcode": 2451,
+        "usr": "<redacted>",
+        "uid": "<redacted>",
+        "profitToday": "0.0000",
+        "profitTotal": "0.0000",
+        "buyProfitToday": "0.0000",
+        "buyProfitTotal": "0.0000",
+        "sellProfitToday": "0.0000",
+        "sellProfitTotal": "0.0000",
+        "pid": 6018646,
+        "focus": false,
+        "outpower": "0.0250",
+        "energyToday": "8.2280",
+        "energyYear": "8.2280",
+        "energyTotal": "11135.0000",
+        "buyEnergyToday": "0.0000",
+        "buyEnergyTotal": "0.0000",
+        "sellEnergyToday": "0.0000",
+        "sellEnergyTotal": "0.0000",
+        "soc": "0",
+        "wifiStatus": 1,
+        "electrafyStatus": 2,
+        "otaLabel": 0
+      }
+    ]
+  }
+}

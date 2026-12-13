@@ -1,0 +1,247 @@
+{
+  "err": 0,
+  "desc": "ERR_NONE",
+  "dat": [
+    {
+      "title": "id",
+      "val": "109391d4ff3fdd3f283913a9adc0b660"
+    },
+    {
+      "title": "Timestamp",
+      "val": "2026-12-13 16:57:04"
+    },
+    {
+      "title": "SN",
+      "val": "96332206103034"
+    },
+    {
+      "title": "Machine Type",
+      "val": "Grid Tie"
+    },
+    {
+      "title": "Main CPU Firmware Version",
+      "val": "00077.03"
+    },
+    {
+      "title": "Secondary CPU Firmware Version",
+      "val": "00143.02"
+    },
+    {
+      "title": "Grid Voltage",
+      "unit": "V",
+      "val": "0.0"
+    },
+    {
+      "title": "Grid Frequency",
+      "unit": "Hz",
+      "val": "0.0"
+    },
+    {
+      "title": "PV1 Input Voltage",
+      "unit": "V",
+      "val": "115.0"
+    },
+    {
+      "title": "PV2 Input voltage",
+      "unit": "V",
+      "val": "-"
+    },
+    {
+      "title": "PV1 Charging Power",
+      "unit": "W",
+      "val": "24"
+    },
+    {
+      "title": "PV2 Charging power",
+      "unit": "W",
+      "val": "-"
+    },
+    {
+      "title": "Battery Voltage",
+      "unit": "V",
+      "val": "52.9"
+    },
+    {
+      "title": "Battery Capacity",
+      "unit": "%",
+      "val": "88"
+    },
+    {
+      "title": "Battery Charging Current",
+      "unit": "A",
+      "val": "0"
+    },
+    {
+      "title": "Battery Discharge Current",
+      "unit": "A",
+      "val": "9"
+    },
+    {
+      "title": "AC1 Output Voltage",
+      "unit": "V",
+      "val": "230.1"
+    },
+    {
+      "title": "AC1 Output Frequency",
+      "unit": "Hz",
+      "val": "50.0"
+    },
+    {
+      "title": "AC1 Output Apparent Power",
+      "unit": "VA",
+      "val": "575"
+    },
+    {
+      "title": "AC Output Active Power",
+      "unit": "W",
+      "val": "503"
+    },
+    {
+      "title": "Output Load Percent",
+      "unit": "%",
+      "val": "10"
+    },
+    {
+      "title": "AC2 Output Status",
+      "val": "--"
+    },
+    {
+      "title": "Grid Rating Voltage",
+      "unit": "V",
+      "val": "230.0"
+    },
+    {
+      "title": "Grid Rating Current",
+      "unit": "A",
+      "val": "24.3"
+    },
+    {
+      "title": "Battery Rating Voltage",
+      "unit": "V",
+      "val": "48.0"
+    },
+    {
+      "title": "AC Output Rating Voltage",
+      "unit": "V",
+      "val": "230.0"
+    },
+    {
+      "title": "AC Output Rating Current",
+      "unit": "A",
+      "val": "24.3"
+    },
+    {
+      "title": "AC Output Rating Frequency",
+      "unit": "Hz",
+      "val": "50.0"
+    },
+    {
+      "title": "AC Output Rating Apparent Power",
+      "unit": "VA",
+      "val": "5600"
+    },
+    {
+      "title": "AC Output Rating Active Power",
+      "unit": "W",
+      "val": "5600"
+    },
+    {
+      "title": "Battery Re-Charge Voltage",
+      "unit": "V",
+      "val": "57.0"
+    },
+    {
+      "title": "Battery Bulk Voltage",
+      "unit": "V",
+      "val": "57.6"
+    },
+    {
+      "title": "Battery Float Voltage",
+      "unit": "V",
+      "val": "57.6"
+    },
+    {
+      "title": "Battery Type",
+      "val": "Lib"
+    },
+    {
+      "title": "Max AC Charging Current",
+      "unit": "A",
+      "val": "60.0"
+    },
+    {
+      "title": "Max Charging Current",
+      "unit": "A",
+      "val": "40.0"
+    },
+    {
+      "title": "AC Input Range",
+      "val": "Appliance"
+    },
+    {
+      "title": "Output Source Priority",
+      "val": "Utility Solar Bat"
+    },
+    {
+      "title": "Charger Source Priority",
+      "val": "Solar + Utility"
+    },
+    {
+      "title": "Parallel Max Num",
+      "val": "9"
+    },
+    {
+      "title": "Battery Re-Discharge Voltage",
+      "unit": "V",
+      "val": "0.0"
+    },
+    {
+      "title": "BUS Voltage",
+      "unit": "v",
+      "val": "363"
+    },
+    {
+      "title": "PV1 Input Current",
+      "unit": "A",
+      "val": "0"
+    },
+    {
+      "title": "Battery Voltage From SCC",
+      "unit": "V",
+      "val": "0.0"
+    },
+    {
+      "title": "Load Status",
+      "val": "Load on"
+    },
+    {
+      "title": "Solar Feed To Grid Power",
+      "unit": "W",
+      "val": "0"
+    },
+    {
+      "title": "Grid Input Current",
+      "unit": "A",
+      "val": "-"
+    },
+    {
+      "title": "PV2 Input current",
+      "unit": "A",
+      "val": "-"
+    },
+    {
+      "title": "Model",
+      "val": "Battery Mode"
+    },
+    {
+      "title": "Total generation",
+      "unit": "Wh",
+      "val": "11135000"
+    },
+    {
+      "title": "Today generation",
+      "unit": "Wh",
+      "val": "8228"
+    }
+  ]
+}
