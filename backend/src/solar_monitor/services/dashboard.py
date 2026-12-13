@@ -26,7 +26,7 @@ class DashboardService:
         a = settings.analytics
         self.battery = BatteryModel(
             capacity_kwh=settings.system.battery.capacity_kwh,
-            usable_fraction=settings.system.battery.usable_fraction,
+            cutoff_soc=settings.system.battery.cutoff_soc,
             inverter_efficiency=settings.system.inverter_efficiency,
             min_load_w=a.min_load_w,
             max_projection_h=a.projection_max_h,
@@ -85,7 +85,8 @@ class DashboardService:
             "stale": now - latest.ts > self.stale_after_s,
             "battery": {
                 "capacity_kwh": b.capacity_kwh,
-                "usable_fraction": b.usable_fraction,
+                "cutoff_soc": b.cutoff_soc,
+                "cutoff_soc_confirmed": self.settings.system.battery.cutoff_soc_confirmed,
                 "inverter_efficiency": b.eff,
                 "soc": latest.batt_soc,
                 "stored_kwh": None if latest.batt_soc is None else round(b.stored_kwh(latest.batt_soc), 2),

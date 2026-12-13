@@ -44,10 +44,12 @@ class LoadProfile:
 
 
 class BatteryModel:
-    def __init__(self, *, capacity_kwh: float, usable_fraction: float, inverter_efficiency: float,
+    def __init__(self, *, capacity_kwh: float, cutoff_soc: float, inverter_efficiency: float,
                  min_load_w: float, max_projection_h: float, tz: ZoneInfo):
+        if not 0 <= cutoff_soc < 100:
+            raise ValueError("cutoff_soc must be in [0, 100)")
         self.capacity_kwh = capacity_kwh
-        self.usable_fraction = usable_fraction
+        self.cutoff_soc = cutoff_soc
         self.eff = inverter_efficiency
         self.min_load_w = min_load_w
         self.max_h = max_projection_h
@@ -55,16 +57,22 @@ class BatteryModel:
 
     @property
     def usable_capacity_kwh(self) -> float:
-        return self.capacity_kwh * self.usable_fraction
+        """Energy between full and the inverter's cut-off."""
+        return (100 - self.cutoff_soc) / 100 * self.capacity_kwh
 
     def stored_kwh(self, soc: float | None) -> float | None:
         return None if soc is None else soc / 100 * self.capacity_kwh
 
     def usable_kwh(self, soc: float | None) -> float | None:
-        return None if soc is None else soc / 100 * self.usable_capacity_kwh
+        """Energy left before the inverter cuts off."""
+        return None if soc is None else max(0.0, soc - self.cutoff_soc) / 100 * self.capacity_kwh
+
+    def soc_for(self, usable_kwh: float) -> float:
+        """SOC (%) that leaves ``usable_kwh`` above the cut-off."""
+        return self.cutoff_soc + usable_kwh / self.capacity_kwh * 100
 
     def runtime(self, soc: float | None, load_w: float | None, now: int) -> RuntimeEstimate | None:
-        """(SOC x capacity x usable fraction) / (load / inverter efficiency)."""
+        """((SOC - cut-off) x capacity) / (load / inverter efficiency)."""
         e = self.usable_kwh(soc)
         if e is None or load_w is None or load_w < self.min_load_w:
             return None
@@ -73,7 +81,7 @@ class BatteryModel:
 
     def project(self, now: int, soc: float | None, profile: LoadProfile,
                 step_s: int = 300) -> Projection | None:
-        """If the house runs on the battery from ``now``, when is it empty?
+        """If the house runs on the battery from ``now``, when does it reach the cut-off?
 
         Steps forward using the typical load for each hour (falling back to the
         overall average) and typical PV for that hour (0 where unknown, so the
@@ -87,14 +95,14 @@ class BatteryModel:
         t, points = now, []
         while t - now < self.max_h * 3600:
             if (t - now) % 1800 == 0:
-                points.append(ProjectionPoint(t, round(min(100.0, e / cap * 100), 1)))
+                points.append(ProjectionPoint(t, round(min(100.0, self.soc_for(e)), 1)))
             h = datetime.fromtimestamp(t, self.tz).hour
             load = profile.hourly_load_w.get(h, profile.average_load_w)
             net_w = load / self.eff - profile.hourly_pv_w.get(h, 0.0)
             e_next = min(cap, e - net_w * step_s / 3.6e6)
             if e_next <= 0:
                 t_empty = t + int(step_s * (e / (e - e_next) if e > e_next else 0))
-                points.append(ProjectionPoint(t_empty, 0.0))
+                points.append(ProjectionPoint(t_empty, self.cutoff_soc))
                 return Projection(hours=round((t_empty - now) / 3600, 2), until=t_empty,
                                   beyond_max=False, max_h=self.max_h, avg_load_w=avg, points=points)
             e, t = e_next, t + step_s

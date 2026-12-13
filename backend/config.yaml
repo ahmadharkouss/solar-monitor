@@ -11,7 +11,11 @@ system:
     capacity_ah_each: 200
     nominal_v: 51.2
     charge_v: 57.6
-    usable_fraction: 0.9     # for runtime estimates
+    # The inverter stops discharging the battery at this SOC (its low-battery
+    # cut-off setting). Runtime = energy between the current SOC and this.
+    # Read it in SmartESS (battery settings, "cut-off SOC") and set confirmed: true.
+    cutoff_soc: 10
+    cutoff_soc_confirmed: false
   inverter:
     model: Voltronic Axpert MKS II 5.6KW-A
     rated_w: 5600

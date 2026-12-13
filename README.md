@@ -142,7 +142,8 @@ Planned extensions plug in without touching the API or frontend:
 |---|---|---|
 | `source` | `dess_cloud` | data source adapter |
 | `system.battery.count` / `capacity_kwh_each` | 1 / 9.5 | total capacity = count × each |
-| `system.battery.usable_fraction` | 0.9 | runtime derating |
+| `system.battery.cutoff_soc` | 10 | SOC (%) at which the inverter stops discharging (its low-battery cut-off). Runtime counts only the energy above it |
+| `system.battery.cutoff_soc_confirmed` | false | set to `true` once `cutoff_soc` is checked in SmartESS. The dashboard shows "assumed" until then |
 | `system.inverter.efficiency` | 0.92 | DC → AC efficiency for runtime |
 | `system.mode_detection.grid_on_min_v` | 170 | grid voltage above this = grid on |
 | `timezone` | `Asia/Beirut` | the inverter clock's zone; used for days and hours |
@@ -171,7 +172,7 @@ All endpoints are `GET`, return JSON, and use UTC epoch seconds for times.
 
 | Endpoint | Returns |
 |---|---|
-| `/api/live` | latest reading; battery `soc`, `stored_kwh`, `usable_kwh`; load now / last hour / usual; runtime `at_current_load`, `at_recent_load`, `at_typical_load`, `projection` (with SOC points); grid `mode` and `since`; data `age_s` and `stale` |
+| `/api/live` | latest reading; battery `soc`, `stored_kwh`, `usable_kwh` (above the cut-off), `cutoff_soc`, `cutoff_soc_confirmed`; load now / last hour / usual; runtime `at_current_load`, `at_recent_load`, `at_typical_load`, `projection` (with SOC points); grid `mode` and `since`; data `age_s` and `stale` |
 | `/api/history?from=&to=` | readings in range. `from`/`to` are ISO 8601 (naive = plant time) or epoch seconds. Default is the last 24 h, max 92 days |
 | `/api/summary/day?date=YYYY-MM-DD` | PV kWh, SOC min/max, grid on / off / unknown seconds, number of cuts, longest cut, energy used on battery, avg/peak off-grid load, `intervals[]` (state, start, end, SOC change, avg load, kWh), and runtime for today |
 | `/api/status` | poller health: last success, consecutive failures, last error, newest stored reading |
@@ -196,8 +197,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 | `batt_w` | `batt_v × batt_a` |
 | `mode` | `grid` if grid voltage ≥ 170 V, else `off_grid`. Falls back to the inverter's own mode ("Line Mode" / "Battery Mode") |
 | `ts` | the inverter's `Timestamp`, read as local time in `timezone`. The cloud's `gts` field is off by the UTC+8 offset and is not used |
-| Runtime | `SOC × capacity × 0.9 ÷ (load ÷ 0.92)`. Example: 600 W from full ≈ 13 h |
-| Projection | 5-minute steps from now, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
+| Runtime | `(SOC − cut-off) × capacity ÷ (load ÷ 0.92)`. Example with a 10% cut-off: 600 W from full ≈ 13 h |
+| Projection | 5-minute steps from now until the battery reaches the cut-off, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
 | Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
 | Day PV | the highest daily generation counter seen that day |
 
@@ -241,3 +242,5 @@ Based on the community clients [andreas-glaser/ha-dessmonitor](https://github.co
 - Cloud data lags the inverter by about 4–5 minutes. The dashboard shows the data's age and flags it when stale.
 - House consumption while the grid is on is not measured (wiring). An ESP32 + CT clamp would add it.
 - "Usual load" and the hourly projection improve as more off-grid history builds up.
+- The inverter's low-battery cut-off is not available from the cloud (only by querying the inverter live, which this
+  app never does), so it must be copied from SmartESS into `config.yaml`.

@@ -24,7 +24,8 @@ class BatterySettings:
     capacity_kwh_each: float
     capacity_ah_each: float
     nominal_v: float
-    usable_fraction: float
+    cutoff_soc: float            # inverter stops discharging at this SOC (%)
+    cutoff_soc_confirmed: bool   # False while the value is an assumption
 
     @property
     def capacity_kwh(self) -> float:
@@ -113,7 +114,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
                 capacity_kwh_each=float(b["capacity_kwh_each"]),
                 capacity_ah_each=float(b.get("capacity_ah_each", 0)),
                 nominal_v=float(b.get("nominal_v", 51.2)),
-                usable_fraction=float(b.get("usable_fraction", 0.9)),
+                cutoff_soc=float(b.get("cutoff_soc", 10)),
+                cutoff_soc_confirmed=bool(b.get("cutoff_soc_confirmed", False)),
             ),
             inverter_rated_w=float(inv.get("rated_w", 0)),
             inverter_efficiency=float(inv.get("efficiency", 0.92)),

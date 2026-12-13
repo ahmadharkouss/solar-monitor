@@ -13,7 +13,8 @@ export function HistoryCharts({ live, history, from }: { live: Live; history: Re
           { label: 'Projected if grid stays off', kind: 'dash', color: 'var(--series-1)' },
           { label: 'Grid off', kind: 'wash', color: 'var(--offgrid-wash-key)' },
         ]} />
-        <BatteryChart history={history} projection={live.runtime.projection} now={live.now} from={from} />
+        <BatteryChart history={history} projection={live.runtime.projection} now={live.now} from={from}
+          cutoffSoc={live.battery.cutoff_soc} />
       </section>
       <section className="card">
         <h2>House load and solar, last 24 h</h2>

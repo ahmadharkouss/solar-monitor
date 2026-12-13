@@ -43,7 +43,8 @@ export interface Live {
   stale: boolean
   battery: {
     capacity_kwh: number
-    usable_fraction: number
+    cutoff_soc: number
+    cutoff_soc_confirmed: boolean
     inverter_efficiency: number
     soc: number | null
     stored_kwh: number | null

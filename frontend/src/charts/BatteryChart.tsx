@@ -16,11 +16,12 @@ import { axisProps, hourTicks, offGridBands, withGaps } from './chartUtils'
 
 type SocRow = { ts: number; soc: number | null; proj: number | null; mode?: string | null }
 
-export function BatteryChart({ history, projection, now, from }: {
+export function BatteryChart({ history, projection, now, from, cutoffSoc }: {
   history: Reading[]
   projection: Projection | null
   now: number
   from: number
+  cutoffSoc: number
 }) {
   const hist: SocRow[] = withGaps<SocRow>(
     history.filter((r) => r.batt_soc != null).map((r) => ({ ts: r.ts, soc: r.batt_soc, proj: null, mode: r.mode })),
@@ -45,6 +46,8 @@ export function BatteryChart({ history, projection, now, from }: {
         ))}
         <XAxis dataKey="ts" type="number" domain={[from, to]} ticks={hourTicks(from, to, 3)} tickFormatter={(t) => clock(t)} {...axisProps} />
         <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} {...axisProps} axisLine={false} />
+        <ReferenceLine y={cutoffSoc} stroke="var(--critical)" strokeOpacity={0.6}
+          label={{ value: `cut-off ${cutoffSoc}%`, position: 'insideBottomLeft', fill: 'var(--text-secondary)', fontSize: 12 }} />
         <ReferenceLine x={now} stroke="var(--baseline)" label={{ value: 'now', position: 'insideTopRight', fill: 'var(--text-secondary)', fontSize: 12 }} />
         <Tooltip
           cursor={{ stroke: 'var(--baseline)' }}

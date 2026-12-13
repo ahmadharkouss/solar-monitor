@@ -16,7 +16,9 @@ export function RuntimeTable({ live }: { live: Live }) {
     <section className="card">
       <h2>How long the battery lasts</h2>
       <p className="muted small">
-        From {live.battery.soc}% ({live.battery.usable_kwh} kWh usable). Solar not counted except in the hour-by-hour row.
+        From {live.battery.soc}% down to the inverter's {live.battery.cutoff_soc}% cut-off
+        {live.battery.cutoff_soc_confirmed ? '' : ' (assumed)'}: {live.battery.usable_kwh} kWh usable.
+        Solar not counted except in the hour-by-hour row.
       </p>
       <table className="table">
         <thead><tr><th /><th>Load</th><th>Lasts</th><th>Until</th></tr></thead>

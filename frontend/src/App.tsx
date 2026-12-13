@@ -45,8 +45,9 @@ export default function App() {
           <HistoryCharts live={live} history={history} from={historyFrom} />
           <GridDayCard date={date} setDate={setDate} day={day} today={today} />
           <footer className="muted small">
-            Estimates use {live.battery.capacity_kwh} kWh capacity, {Math.round(live.battery.usable_fraction * 100)}% usable
-            and {Math.round(live.battery.inverter_efficiency * 100)}% inverter efficiency (backend/config.yaml).
+            Estimates use {live.battery.capacity_kwh} kWh capacity, the inverter's {live.battery.cutoff_soc}% low-battery
+            cut-off{live.battery.cutoff_soc_confirmed ? '' : ' (assumed: confirm it in SmartESS)'} and{' '}
+            {Math.round(live.battery.inverter_efficiency * 100)}% inverter efficiency (backend/config.yaml).
             Times in {live.timezone}.
           </footer>
         </>
