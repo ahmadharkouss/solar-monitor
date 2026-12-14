@@ -1,152 +1,204 @@
+// Energy: where it came from and where it went.
+// Level 1 (always visible): a flow diagram for the chosen period. Level 2: Solar / Battery / House detail.
+import { useState } from 'react'
 import { DayBars } from '../charts/DayBars'
+import { EnergyFlow, type FlowTotals } from '../charts/EnergyFlow'
 import { SourceChart } from '../charts/SourceChart'
-import { SplitBar } from '../components/SplitBar'
 import { PageHead } from '../components/PageHead'
-import { LegendItems, Note, Panel, Stat } from '../components/ui'
+import { SplitBar } from '../components/SplitBar'
+import { LegendItems, Note, Panel, Segmented, Stat } from '../components/ui'
 import type { DayLite } from '../api/types'
 import { houseSplit } from '../lib/derive'
 import { dur, kwh, shortDay, w } from '../lib/format'
 import type { PageCtx } from './context'
 
+type Period = 'today' | 'week' | 'fortnight'
+type Detail = 'solar' | 'battery' | 'house'
+
+const PERIOD_DAYS: Record<Period, number> = { today: 1, week: 7, fortnight: 14 }
 const fmtKwh = (v: number) => `${v.toFixed(2)} kWh`
+const tickKwh = (v: number) => `${v}`
 const sum = (ds: DayLite[], f: (d: DayLite) => number) => ds.reduce((s, d) => s + f(d), 0)
+const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '–')
+
+function totalsOf(ds: DayLite[]): FlowTotals {
+  return {
+    solarMade: sum(ds, (d) => d.energy.solar_kwh),
+    solarWasted: sum(ds, (d) => d.solar_wasted_kwh),
+    solarToHouse: sum(ds, (d) => d.energy.house_from_solar_kwh),
+    solarToBattery: sum(ds, (d) => d.energy.charged_from_solar_kwh),
+    gridToBattery: sum(ds, (d) => d.energy.charged_from_grid_kwh),
+    batteryToHouse: sum(ds, (d) => d.energy.house_from_battery_kwh),
+    discharged: sum(ds, (d) => d.energy.discharged_kwh),
+  }
+}
 
 export function Energy({ live, reading, history, today, days, dayStart }: PageCtx) {
-  const all = days ?? []
-  const withData = all.filter((d) => d.samples > 0)
-  const week = all.slice(-7)
-  const weekData = week.filter((d) => d.samples > 0)
-  const cutDays = weekData.filter((d) => d.off_grid_s > 0)
-  const t = all.find((d) => d.date === today)
-  const weekHouse = sum(weekData, (d) => d.energy.house_kwh)
-  const best = weekData.reduce<DayLite | null>((a, d) => (d.energy.house_kwh > (a?.energy.house_kwh ?? 0) ? d : a), null)
-  const charged = sum(weekData, (d) => d.energy.charged_kwh)
-  const chSolar = sum(weekData, (d) => d.energy.charged_from_solar_kwh)
-  const chGrid = sum(weekData, (d) => d.energy.charged_from_grid_kwh)
-  const pct = (v: number) => (charged > 0 ? ` · ${Math.round((v / charged) * 100)}%` : '')
-  const firstDate = withData[0]?.date
+  const [period, setPeriod] = useState<Period>('today')
+  const [detail, setDetail] = useState<Detail>('solar')
+  const all = (days ?? []).filter((d) => d.samples > 0)
+  const chosen = all.slice(-PERIOD_DAYS[period])
+  const t = totalsOf(chosen)
+  const offS = sum(chosen, (d) => d.off_grid_s)
+  const house = t.solarToHouse + t.batteryToHouse
+  const charged = t.solarToBattery + t.gridToBattery
+  const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
+  const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
+  const label = period === 'today' ? 'today' : `last ${chosen.length} day${chosen.length === 1 ? '' : 's'}`
+  const fortnight = days ?? []
+  const dayLabel = (d: DayLite) => (fortnight.length > 7 ? shortDay(d.date).split(' ')[1] : shortDay(d.date))
+  const empty = (d: DayLite) => (d.samples === 0 ? 'No data yet' : undefined)
   const now = houseSplit(reading)
-  const fmtK = (v: number) => kwh(v)
-  const solarMade = t?.pv_kwh ?? null
-  const solarToHouse = t?.energy.house_from_solar_kwh ?? 0
-  const solarToBatt = t?.energy.charged_from_solar_kwh ?? 0
-  const solarOther = solarMade != null ? Math.max(0, solarMade - solarToHouse - solarToBatt) : null
 
   return (
     <>
       <PageHead title="Energy" live={live} />
-      <div className="row">
-        <div className="tile quarter"><Stat label="Today so far" value={kwh(t?.energy.house_kwh)} sub={t ? `house use over ${dur(t.off_grid_s)} of cuts` : undefined} /></div>
-        <div className="tile quarter"><Stat label="Last 7 days" value={kwh(weekHouse)} sub={`${weekData.length} day${weekData.length === 1 ? '' : 's'} with readings`} /></div>
-        <div className="tile quarter"><Stat label="Average per day with cuts" value={kwh(cutDays.length ? weekHouse / cutDays.length : null)} sub={`${cutDays.length} of ${weekData.length} days had cuts`} /></div>
-        <div className="tile quarter"><Stat label="Highest day" value={kwh(best?.energy.house_kwh)} sub={best ? `${shortDay(best.date)} · ${dur(best.off_grid_s)} on inverter` : undefined} /></div>
-      </div>
 
-      <Panel title="Solar direct vs battery" sub="what the house runs on during cuts">
-        <div className="row">
-          <div className="stat third">
-            <span className="lbl">Right now</span>
-            {now ? (
-              <>
-                <span className="v">{w(now.solar + now.battery)}</span>
-                <SplitBar a={now.solar} b={now.battery} aLabel="solar" bLabel="battery" aColor="var(--solar)" bColor="var(--batt)" fmt={w} />
-              </>
-            ) : <span className="s">Grid on: the house isn't on the inverter, so nothing is drawn from solar or battery for it.</span>}
-          </div>
-          <div className="stat third">
-            <span className="lbl">Today</span>
-            <span className="v">{kwh(t?.energy.house_kwh)}</span>
-            <SplitBar a={solarToHouse} b={t?.energy.house_from_battery_kwh ?? 0} aLabel="solar" bLabel="battery"
-              aColor="var(--solar)" bColor="var(--batt)" fmt={fmtK} />
-          </div>
-          <div className="stat third">
-            <span className="lbl">Last 7 days</span>
-            <span className="v">{kwh(weekHouse)}</span>
-            <SplitBar a={sum(weekData, (d) => d.energy.house_from_solar_kwh)} b={sum(weekData, (d) => d.energy.house_from_battery_kwh)}
-              aLabel="solar" bLabel="battery" aColor="var(--solar)" bColor="var(--batt)" fmt={fmtK} />
-          </div>
-        </div>
-        <SourceChart history={history} from={dayStart} to={dayStart + 86400} />
-        <LegendItems items={[
-          { label: 'Solar, straight to the house', color: 'var(--solar)' },
-          { label: 'From the battery', color: 'var(--batt)' },
-          { label: 'Grid on, house not on the inverter', color: 'var(--on-soft)' },
-        ]} />
+      <Panel title="Where the energy went" sub={label}
+        action={<Segmented label="Period" value={period} onChange={setPeriod}
+          options={[['today', 'Today'], ['week', '7 days'], ['fortnight', '14 days']]} />}>
+        <EnergyFlow totals={t} />
         <div className="stats">
-          <Stat label="Solar made today" value={kwh(solarMade)} />
-          <Stat label="Straight to the house" value={kwh(solarToHouse)} sub={solarMade ? `${Math.round((solarToHouse / solarMade) * 100)}% of the solar` : undefined} />
-          <Stat label="Into the battery" value={kwh(solarToBatt)} sub={solarMade ? `${Math.round((solarToBatt / solarMade) * 100)}% of the solar` : undefined} />
-          <Stat label="Wasted (estimate)" value={t ? `≈ ${kwh(t.solar_wasted_kwh)}` : '–'} sub={t ? `panels held back ${dur(t.solar_held_back_s)}` : undefined} />
-          <Stat label="Not accounted" value={kwh(solarOther)} sub="inverter losses and rounding" />
+          <Stat label="Solar made" value={kwh(t.solarMade)} sub={t.solarWasted > 0 ? `+ ≈ ${kwh(t.solarWasted)} wasted` : undefined} />
+          <Stat label="Grid into battery" value={kwh(t.gridToBattery)} sub="the house's grid use isn't measured" />
+          <Stat label="Battery charged" value={kwh(charged)} sub={`${pct(t.solarToBattery, charged)} from solar`} />
+          <Stat label="House during cuts" value={kwh(house)} sub={`${pct(t.solarToHouse, house)} solar · ${pct(t.batteryToHouse, house)} battery`} />
         </div>
+        <Note>
+          With the grid on, the house runs on its own line, so the grid's share of the house isn't in this picture.
+          Dashed: estimates (wasted solar) or the battery's own store. Losses are what the inverter uses converting power.
+        </Note>
       </Panel>
 
-      <Panel title="Energy delivered to the house" sub="per day, last 14 days · inverter output">
-        <DayBars fmt={fmtKwh} tick={(v) => `${v}`}
-          rows={all.map((d) => ({
-            label: shortDay(d.date),
-            solar: d.energy.house_from_solar_kwh, battery: d.energy.house_from_battery_kwh,
-            empty: d.samples === 0 ? 'No data yet' : d.off_grid_s === 0 ? 'No cut: the inverter supplied nothing to the house' : undefined,
-          }))}
-          series={[
-            { key: 'battery', label: 'From battery', color: 'var(--batt)' },
-            { key: 'solar', label: 'From solar', color: 'var(--solar)' },
-          ]} />
-        <LegendItems items={[{ label: 'From battery', color: 'var(--batt)' }, { label: 'From solar', color: 'var(--solar)' }]} />
-      </Panel>
+      <Panel title="Details" sub={label}
+        action={<Segmented label="Detail" value={detail} onChange={setDetail}
+          options={[['solar', 'Solar'], ['battery', 'Battery'], ['house', 'House']]} />}>
+        {detail === 'solar' && (
+          <div className="stack fade-in" key="solar">
+            <div className="stats">
+              <Stat label="Made" value={kwh(t.solarMade)} />
+              <Stat label="Powered the house" value={kwh(t.solarToHouse)} sub={`${pct(t.solarToHouse, t.solarMade)} of the solar`} />
+              <Stat label="Charged the battery" value={kwh(t.solarToBattery)} sub={`${pct(t.solarToBattery, t.solarMade)} of the solar`} />
+              <Stat label="Losses & own use" value={kwh(solarOther)} sub={`${pct(solarOther, t.solarMade)} of the solar`} />
+              <Stat label="Wasted (estimate)" value={`≈ ${kwh(t.solarWasted)}`} sub={`held back ${dur(sum(chosen, (d) => d.solar_held_back_s))}`} />
+            </div>
+            <DayBars fmt={fmtKwh} tick={tickKwh}
+              rows={fortnight.map((d) => ({
+                label: dayLabel(d), house: d.energy.house_from_solar_kwh, battery: d.energy.charged_from_solar_kwh,
+                losses: Math.max(0, d.energy.solar_kwh - d.energy.house_from_solar_kwh - d.energy.charged_from_solar_kwh),
+                wasted: d.solar_wasted_kwh, empty: empty(d),
+              }))}
+              series={[
+                { key: 'house', label: 'To the house', color: 'var(--load)' },
+                { key: 'battery', label: 'Into the battery', color: 'var(--batt)' },
+                { key: 'losses', label: 'Losses & own use', color: 'var(--line-strong)' },
+                { key: 'wasted', label: 'Wasted (estimate)', color: 'var(--solar-soft)' },
+              ]} />
+            <LegendItems items={[
+              { label: 'To the house', color: 'var(--load)' }, { label: 'Into the battery', color: 'var(--batt)' },
+              { label: 'Losses & own use', color: 'var(--line-strong)' }, { label: 'Wasted: panels held back (estimate)', color: 'var(--solar-soft)' },
+            ]} />
+            <Note>Last 14 days. Wasted = while the battery was full and idle, what the panels usually make at that time of day minus what they made.</Note>
+          </div>
+        )}
 
-      <div className="row">
-        <Panel className="wide" title="Daily breakdown" sub="last 7 days, newest first">
-          <div className="table-wrap">
-            <table className="t">
-              <thead><tr><th>Day</th><th className="r">To house</th><th className="r">From solar</th><th className="r">From battery</th><th className="r">Time on inverter</th></tr></thead>
-              <tbody>
-                {[...week].reverse().map((d) => (
-                  <tr key={d.date}>
-                    <td>{shortDay(d.date)}{d.date === today && ' (today)'}</td>
-                    {d.samples === 0 ? <td className="r muted" colSpan={4}>no data</td>
-                      : d.off_grid_s === 0 ? <td className="r muted" colSpan={4}>no cut</td> : (
-                        <>
-                          <td className="r">{kwh(d.energy.house_kwh)}</td>
-                          <td className="r">{kwh(d.energy.house_from_solar_kwh)}</td>
-                          <td className="r">{kwh(d.energy.house_from_battery_kwh)}</td>
-                          <td className="r">{dur(d.off_grid_s)}</td>
-                        </>
-                      )}
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot><tr>
-                <td>Total</td>
-                <td className="r">{kwh(weekHouse)}</td>
-                <td className="r">{kwh(sum(weekData, (d) => d.energy.house_from_solar_kwh))}</td>
-                <td className="r">{kwh(sum(weekData, (d) => d.energy.house_from_battery_kwh))}</td>
-                <td className="r">{dur(sum(weekData, (d) => d.off_grid_s))}</td>
-              </tr></tfoot>
-            </table>
+        {detail === 'battery' && (
+          <div className="stack fade-in" key="battery">
+            <div className="stats">
+              <Stat label="Charged from solar" value={kwh(t.solarToBattery)} sub={`${pct(t.solarToBattery, charged)} of the charge`} />
+              <Stat label="Charged from grid" value={kwh(t.gridToBattery)} sub={`${pct(t.gridToBattery, charged)} of the charge`} />
+              <Stat label="Gave to the house" value={kwh(t.batteryToHouse)} sub={`during ${dur(offS)} of cuts`} />
+              <Stat label="Lost converting" value={kwh(battLoss)} sub="battery DC → house AC" />
+              <Stat label="Cycles" value={(t.discharged / live.battery.capacity_kwh).toFixed(2)} sub={`${kwh(t.discharged)} out of ${live.battery.capacity_kwh} kWh`} />
+            </div>
+            <DayBars fmt={fmtKwh} tick={tickKwh} signed
+              rows={fortnight.map((d) => ({
+                label: dayLabel(d), solar: d.energy.charged_from_solar_kwh, grid: d.energy.charged_from_grid_kwh,
+                out: -d.energy.discharged_kwh, empty: empty(d),
+              }))}
+              series={[
+                { key: 'solar', label: 'In from solar', color: 'var(--solar)' },
+                { key: 'grid', label: 'In from grid', color: 'var(--on)' },
+                { key: 'out', label: 'Out to the house', color: 'var(--batt)' },
+              ]} />
+            <LegendItems items={[
+              { label: 'In from solar (up)', color: 'var(--solar)' }, { label: 'In from grid (up)', color: 'var(--on)' },
+              { label: 'Out to the house (down)', color: 'var(--batt)' },
+            ]} />
+            <Note>Last 14 days. A cycle is one full battery's worth of discharge; LiFePO4 packs are usually rated for thousands.</Note>
           </div>
-        </Panel>
-        <Panel className="narrow" title="Energy into the battery" sub="last 7 days">
-          <div className="stats">
-            <Stat label="Charged" value={kwh(charged)} />
-            <Stat label="From solar" value={kwh(chSolar)} sub={pct(chSolar).replace(' · ', '') || undefined} />
-            <Stat label="From grid" value={kwh(chGrid)} sub={pct(chGrid).replace(' · ', '') || undefined} />
+        )}
+
+        {detail === 'house' && (
+          <div className="stack fade-in" key="house">
+            <div className="row">
+              <div className="stat third">
+                <span className="lbl">Right now</span>
+                {now ? (
+                  <>
+                    <span className="v">{w(now.solar + now.battery)}</span>
+                    <SplitBar a={now.solar} b={now.battery} aLabel="solar" bLabel="battery" aColor="var(--solar)" bColor="var(--batt)" fmt={w} />
+                  </>
+                ) : <span className="s">Grid on: the house runs on its own line, not on the inverter.</span>}
+              </div>
+              <div className="stat third">
+                <span className="lbl">During cuts, {label}</span>
+                <span className="v">{kwh(house)}</span>
+                <SplitBar a={t.solarToHouse} b={t.batteryToHouse} aLabel="solar" bLabel="battery"
+                  aColor="var(--solar)" bColor="var(--batt)" fmt={(v) => kwh(v)} />
+              </div>
+              <div className="stat third">
+                <span className="lbl">Time on the inverter</span>
+                <span className="v">{dur(offS)}</span>
+                <span className="s">average {offS > 0 ? w((house * 3.6e6) / offS) : '–'} while the grid was off</span>
+              </div>
+            </div>
+            <span className="lbl">Today, what the house ran on</span>
+            <SourceChart history={history} from={dayStart} to={dayStart + 86400} />
+            <LegendItems items={[
+              { label: 'Solar, straight to the house', color: 'var(--solar)' },
+              { label: 'From the battery', color: 'var(--batt)' },
+              { label: 'Grid on, house not on the inverter', color: 'var(--on-soft)' },
+            ]} />
+            <span className="lbl">Per day, last 14 days</span>
+            <DayBars fmt={fmtKwh} tick={tickKwh}
+              rows={fortnight.map((d) => ({
+                label: dayLabel(d), solar: d.energy.house_from_solar_kwh, battery: d.energy.house_from_battery_kwh,
+                empty: empty(d) ?? (d.off_grid_s === 0 ? 'No cut: house on the grid all day' : undefined),
+              }))}
+              series={[
+                { key: 'battery', label: 'From battery', color: 'var(--batt)' },
+                { key: 'solar', label: 'From solar', color: 'var(--solar)' },
+              ]} />
+            <div className="table-wrap">
+              <table className="t">
+                <thead><tr><th>Day</th><th className="r">House used</th><th className="r">From solar</th><th className="r">From battery</th><th className="r">Time on inverter</th></tr></thead>
+                <tbody>
+                  {[...fortnight].reverse().slice(0, 7).map((d) => (
+                    <tr key={d.date}>
+                      <td>{shortDay(d.date)}{d.date === today && ' (today)'}</td>
+                      {d.samples === 0 ? <td className="r muted" colSpan={4}>no data</td>
+                        : d.off_grid_s === 0 ? <td className="r muted" colSpan={4}>no cut</td> : (
+                          <>
+                            <td className="r">{kwh(d.energy.house_kwh)}</td>
+                            <td className="r">{kwh(d.energy.house_from_solar_kwh)}</td>
+                            <td className="r">{kwh(d.energy.house_from_battery_kwh)}</td>
+                            <td className="r">{dur(d.off_grid_s)}</td>
+                          </>
+                        )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Note>Only during cuts: with the grid on, the house runs on its own line and isn't measured.</Note>
           </div>
-          <DayBars fmt={fmtKwh} tick={(v) => `${v}`} height={180}
-            rows={week.map((d) => ({
-              label: shortDay(d.date).split(' ')[0], solar: d.energy.charged_from_solar_kwh, grid: d.energy.charged_from_grid_kwh,
-              empty: d.samples === 0 ? 'No data yet' : undefined,
-            }))}
-            series={[{ key: 'solar', label: 'From solar', color: 'var(--solar)' }, { key: 'grid', label: 'From grid', color: 'var(--on)' }]} />
-          <LegendItems items={[{ label: 'From solar', color: 'var(--solar)' }, { label: 'From grid', color: 'var(--on)' }]} />
-        </Panel>
-      </div>
+        )}
+      </Panel>
 
       <Note>
-        Estimates from 5-minute inverter readings. The inverter only feeds the house during cuts, so this is the house's use
-        during cuts, not its whole consumption. Solar feeds the house first (solar not going into the battery); the
-        battery covers the rest. While charging on grid, whatever the panels can't explain counts as grid.
-        {firstDate && ` Readings start ${shortDay(firstDate)}.`}
+        Estimates from 5-minute inverter readings. Solar feeds the house first; the battery covers the rest. While
+        charging on grid, whatever the panels can't explain counts as grid. {all[0] && `Readings start ${shortDay(all[0].date)}.`}
       </Note>
     </>
   )

@@ -72,6 +72,7 @@ export interface Interval {
 }
 
 export interface Energy {
+  solar_kwh: number // panel output over the readings (same span as the splits below)
   house_kwh: number
   house_from_battery_kwh: number
   house_from_solar_kwh: number

@@ -19,7 +19,7 @@ The dashboard has seven tabs (bookmarkable as `#/battery`, `#/grid`, …):
 | **Battery** | Battery graphic (wave while charging, drift while discharging, cut-off line), stored and usable kWh, pack voltage / current / power, the four runtime estimates side by side, battery level today with the projection |
 | **Solar** | Production now / today / peak / last output, today's solar curve with the "grid on and battery full, so panels held back" periods shaded, the last 7 days, panel and inverter limits |
 | **Grid** | Grid status, today's on/off time and bar, an outage log you can page back day by day, hours without grid over 7 days |
-| **Energy** | House energy during cuts per day for 14 days, split into battery and solar; a daily table; energy into the battery split into solar and grid |
+| **Energy** | A flow diagram for today / 7 / 14 days: solar and grid on the left, the battery in the middle, the house (during cuts), losses, what stayed in the battery and wasted solar (estimate) on the right. Below it, Solar / Battery / House tabs: where the solar went, what charged and drained the battery, and what the house ran on during cuts, each with 14 days of daily bars |
 | **Config** | The system values from `config.yaml` (read-only) |
 
 Animations respect the system's "reduce motion" setting, and the dashboard follows the system's light or dark mode.
@@ -219,7 +219,7 @@ Interactive docs: http://127.0.0.1:8000/docs
 | Projection | 5-minute steps from now until the battery reaches the cut-off, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
 | Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
 | Day PV | the highest daily generation counter seen that day |
-| Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **House kWh**: load while off-grid only. **From solar**: solar power not going into the battery, capped at the load (solar feeds the house first); **from battery**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
+| Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **Solar kWh** (`energy.solar_kwh`): panel output over the readings, so it covers the same time as the splits (the inverter's own daily counter, `pv_kwh`, also counts time before the first reading). **House kWh**: load while off-grid only. **From solar**: solar power not going into the battery, capped at the load (solar feeds the house first); **from battery**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
 | "Panels held back" | battery at 98% or more and not charging (≤ 100 W): nothing takes the surplus, so the inverter limits the panels |
 | Wasted solar (estimate) | while held back: what the panels usually make at that half-hour of the day (median over 7 days of samples when not held back) minus what they made. Daytime only |
 

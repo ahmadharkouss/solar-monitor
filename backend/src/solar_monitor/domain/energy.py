@@ -27,6 +27,7 @@ from .models import Reading
 
 @dataclass
 class EnergyTotals:
+    solar_kwh: float = 0.0             # panel output over the readings (same span as the splits)
     house_kwh: float = 0.0             # delivered to the house while off-grid
     house_from_battery_kwh: float = 0.0
     house_from_solar_kwh: float = 0.0
@@ -65,6 +66,7 @@ def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: 
         h = dt / 3.6e6  # W·s -> kWh
         bw = battery_w(r)
         pv = max(0.0, r.pv_w or 0.0)
+        t.solar_kwh += pv * h
         if bw is not None and bw > 0:
             t.charged_kwh += bw * h
             from_grid = max(0.0, bw - pv) if r.mode == "grid" else 0.0
