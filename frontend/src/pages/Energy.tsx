@@ -6,6 +6,7 @@ import { EnergyFlow, type FlowTotals } from '../charts/EnergyFlow'
 import { SourceChart } from '../charts/SourceChart'
 import { PageHead } from '../components/PageHead'
 import { SplitBar } from '../components/SplitBar'
+import { WastedInfo } from '../components/WastedInfo'
 import { LegendItems, Note, Panel, Segmented, Stat } from '../components/ui'
 import type { DayLite } from '../api/types'
 import { houseSplit } from '../lib/derive'
@@ -82,7 +83,7 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
               <Stat label="Losses & own use" value={kwh(solarOther)} sub={`${pct(solarOther, t.solarMade)} of the solar`} />
               <Stat label="Wasted (estimate)" value={`≈ ${kwh(t.solarWasted)}`} sub={`held back ${dur(sum(chosen, (d) => d.solar_held_back_s))}`} />
             </div>
-            <DayBars fmt={fmtKwh} tick={tickKwh}
+            <DayBars fmt={fmtKwh} tick={tickKwh} total="Made"
               rows={fortnight.map((d) => ({
                 label: dayLabel(d), house: d.energy.house_from_solar_kwh, battery: d.energy.charged_from_solar_kwh,
                 losses: Math.max(0, d.energy.solar_kwh - d.energy.house_from_solar_kwh - d.energy.charged_from_solar_kwh),
@@ -92,13 +93,14 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
                 { key: 'house', label: 'To the house', color: 'var(--load)' },
                 { key: 'battery', label: 'Into the battery', color: 'var(--batt)' },
                 { key: 'losses', label: 'Losses & own use', color: 'var(--line-strong)' },
-                { key: 'wasted', label: 'Wasted (estimate)', color: 'var(--solar-soft)' },
+                { key: 'wasted', label: 'Wasted, not made (estimate)', color: 'var(--solar)', ghost: true },
               ]} />
             <LegendItems items={[
               { label: 'To the house', color: 'var(--load)' }, { label: 'Into the battery', color: 'var(--batt)' },
-              { label: 'Losses & own use', color: 'var(--line-strong)' }, { label: 'Wasted: panels held back (estimate)', color: 'var(--solar-soft)' },
+              { label: 'Losses & own use', color: 'var(--line-strong)' }, { label: 'Wasted: could have made, not made (estimate)', color: 'var(--solar)', kind: 'dash' },
             ]} />
-            <Note>Last 14 days. Wasted = while the battery was full and idle, what the panels usually make at that time of day minus what they made.</Note>
+            <Note>Last 14 days. Solid = made. Dashed = wasted (not made).</Note>
+            <WastedInfo />
           </div>
         )}
 

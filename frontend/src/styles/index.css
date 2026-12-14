@@ -266,3 +266,14 @@ a.tile:focus-visible { outline: 2px solid var(--batt-ink); outline-offset: 2px; 
 }
 .tile > .stat { background: none; padding: 0; }
 .fill > .panel { flex: 1; }
+
+/* folded explainer */
+.explain { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: 13px; line-height: 19px; }
+.explain > summary { cursor: pointer; display: flex; gap: 6px; align-items: center; padding: 8px 12px; color: var(--text); font-weight: 600; list-style: none; }
+.explain > summary::-webkit-details-marker { display: none; }
+.explain > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.explain[open] > summary::after { transform: rotate(90deg); }
+.explain-body { padding: 0 12px 10px 32px; color: var(--muted); }
+.explain-body p, .explain-body ol { margin: 6px 0; }
+.explain-body ol { padding-left: 18px; }
+.explain-body b { color: var(--text); font-weight: 600; }

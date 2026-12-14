@@ -1,7 +1,8 @@
+import { WastedInfo } from '../components/WastedInfo'
 import { DayBars } from '../charts/DayBars'
 import { FULL_SOC, SolarChart } from '../charts/SolarChart'
 import { PageHead } from '../components/PageHead'
-import { KV, LegendItems, Note, Panel, Stat } from '../components/ui'
+import { KV, LegendItems, Panel, Stat } from '../components/ui'
 import { IDLE_W, battW } from '../lib/derive'
 import { clock, dur, shortDay, watts } from '../lib/format'
 import type { PageCtx } from './context'
@@ -56,14 +57,11 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
 
       <div className="row">
         <Panel className="wide" title="Last 7 days" sub="kWh per day">
-          <DayBars fmt={(v) => `${v.toFixed(2)} kWh`} tick={(v) => `${v}`}
+          <DayBars fmt={(v) => `${v.toFixed(2)} kWh`} tick={(v) => `${v}`} total="Made"
             rows={week.map((d) => ({ label: shortDay(d.date), pv: d.pv_kwh, wasted: d.solar_wasted_kwh, empty: d.samples === 0 ? 'No data yet' : undefined }))}
-            series={[{ key: 'pv', label: 'Made', color: 'var(--solar)' }, { key: 'wasted', label: 'Wasted (estimate)', color: 'var(--solar-soft)' }]} />
-          <LegendItems items={[{ label: 'Made', color: 'var(--solar)' }, { label: 'Wasted: panels held back (estimate)', color: 'var(--solar-soft)' }]} />
-          <Note>
-            Wasted = while the battery is full and not charging, what the panels usually make at that time of day
-            (median over 7 days when nothing held them back) minus what they made. A rough estimate.
-          </Note>
+            series={[{ key: 'pv', label: 'Made', color: 'var(--solar)' }, { key: 'wasted', label: 'Wasted, not made (estimate)', color: 'var(--solar)', ghost: true }]} />
+          <LegendItems items={[{ label: 'Made', color: 'var(--solar)' }, { label: 'Wasted: could have made, not made (estimate)', color: 'var(--solar)', kind: 'dash' }]} />
+          <WastedInfo />
         </Panel>
         <Panel className="narrow" title="Panels and inverter">
           <KV rows={[
