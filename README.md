@@ -219,8 +219,9 @@ Interactive docs: http://127.0.0.1:8000/docs
 | Projection | 5-minute steps from now until the battery reaches the cut-off, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
 | Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
 | Day PV | the highest daily generation counter seen that day |
-| Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **House kWh**: load while off-grid only. **From battery**: battery output × inverter efficiency, capped at the load; **from solar**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
-| "Panels held back" | grid on and battery at 98% or more: the house doesn't use the inverter and the battery is full, so the inverter limits the panels |
+| Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **House kWh**: load while off-grid only. **From solar**: solar power not going into the battery, capped at the load (solar feeds the house first); **from battery**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
+| "Panels held back" | battery at 98% or more and not charging (≤ 100 W): nothing takes the surplus, so the inverter limits the panels |
+| Wasted solar (estimate) | while held back: what the panels usually make at that half-hour of the day (median over 7 days of samples when not held back) minus what they made. Daytime only |
 
 Missing values (`-`, `--`, `N/A`) are stored as null. A reading already stored (same timestamp) is not written twice.
 

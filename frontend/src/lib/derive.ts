@@ -122,3 +122,15 @@ export function gridStatus(live: Live): { cls: 'on' | 'off' | 'unknown'; text: s
 export function sinceLabel(live: Live): string {
   return live.grid.since ? `since ${clock(live.grid.since)}` : ''
 }
+
+/**
+ * Where the house's power comes from while off-grid (null when the grid is on).
+ * Solar feeds the house first (solar not going into the battery, capped at the load); the battery
+ * covers the rest. Same rule as the backend's daily energy split.
+ */
+export function houseSplit(r: Reading): { solar: number; battery: number } | null {
+  if (r.mode !== 'off_grid' || r.load_w == null) return null
+  const load = Math.max(0, r.load_w)
+  const solar = Math.min(load, Math.max(0, (r.pv_w ?? 0) - Math.max(0, battW(r) ?? 0)))
+  return { solar, battery: load - solar }
+}

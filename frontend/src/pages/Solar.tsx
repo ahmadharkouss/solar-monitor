@@ -1,17 +1,17 @@
 import { DayBars } from '../charts/DayBars'
 import { FULL_SOC, SolarChart } from '../charts/SolarChart'
 import { PageHead } from '../components/PageHead'
-import { KV, LegendItems, Panel, Stat } from '../components/ui'
-import { IDLE_W } from '../lib/derive'
-import { clock, shortDay, watts } from '../lib/format'
+import { KV, LegendItems, Note, Panel, Stat } from '../components/ui'
+import { IDLE_W, battW } from '../lib/derive'
+import { clock, dur, shortDay, watts } from '../lib/format'
 import type { PageCtx } from './context'
 
 export function Solar({ live, reading: r, history, day, days, config, dayStart }: PageCtx) {
   const pv = r.pv_w ?? 0
   const lastOut = [...history].reverse().find((h) => (h.pv_w ?? 0) > IDLE_W)
-  const heldBack = r.mode === 'grid' && (r.batt_soc ?? 0) >= FULL_SOC
+  const heldBack = (r.batt_soc ?? 0) >= FULL_SOC && (battW(r) ?? 0) <= 100
   const status = pv > IDLE_W
-    ? (heldBack ? 'Held back: grid on, battery full' : 'Producing')
+    ? (heldBack ? 'Held back: battery full' : 'Producing')
     : lastOut && live.now - lastOut.ts < 3600 ? 'Little or no sun' : 'Idle, sun is down'
   const arr = config.pv.est_array_w
   const week = (days ?? []).slice(-7)
@@ -23,18 +23,21 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
       <PageHead title="Solar" live={live} />
       <div className="row">
         <Panel className="wide" title="Production" sub={clock(r.ts)}>
-          <div className="stats">
+          <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}>
             <Stat label="Now" value={watts(pv)} sub={status} />
             <Stat label="Today" value={r.pv_day_kwh != null ? `${r.pv_day_kwh.toFixed(2)} kWh` : '–'}
               sub={day?.first_ts ? `counted by the inverter` : undefined} />
             <Stat label="Peak today" value={watts(day?.pv_peak_w)} sub={day?.pv_peak_ts ? `at ${clock(day.pv_peak_ts)}` : undefined} />
             <Stat label="Last output" value={lastOut ? clock(lastOut.ts) : '–'} sub={lastOut ? watts(lastOut.pv_w) : 'none in 24 h'} />
+            <Stat label="Wasted today" value={day ? `≈ ${day.solar_wasted_kwh.toFixed(2)} kWh` : '–'}
+              sub={day ? `estimate · held back ${dur(day.solar_held_back_s)}` : undefined} />
           </div>
         </Panel>
         <Panel className="narrow" title="Why output drops">
           <p className="note">
-            With the grid on, the house runs on its own line, not through the inverter. Once the battery is full, the
-            panels have nowhere to send power, so the inverter holds them back (shaded on the chart).
+            Once the battery is full, the panels can only make what is used right now. With the grid off that is the
+            house load; with the grid on it is almost nothing, because the house runs on its own line. The inverter
+            holds the panels back the rest of the time (shaded on the chart).
           </p>
           <p className="note">
             Running the house through the inverter in SBU or SUB mode would use this energy. That needs an
@@ -47,15 +50,20 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
         <SolarChart history={history} from={dayStart} to={dayStart + 86400} />
         <LegendItems items={[
           { label: 'Solar power', color: 'var(--solar)' },
-          { label: 'Grid on and battery full: panels held back', color: 'var(--solar-soft)' },
+          { label: 'Battery full: panels held back', color: 'var(--solar-soft)' },
         ]} />
       </Panel>
 
       <div className="row">
         <Panel className="wide" title="Last 7 days" sub="kWh per day">
           <DayBars fmt={(v) => `${v.toFixed(2)} kWh`} tick={(v) => `${v}`}
-            rows={week.map((d) => ({ label: shortDay(d.date), pv: d.pv_kwh, empty: d.samples === 0 ? 'No data yet' : undefined }))}
-            series={[{ key: 'pv', label: 'Solar', color: 'var(--solar)' }]} />
+            rows={week.map((d) => ({ label: shortDay(d.date), pv: d.pv_kwh, wasted: d.solar_wasted_kwh, empty: d.samples === 0 ? 'No data yet' : undefined }))}
+            series={[{ key: 'pv', label: 'Made', color: 'var(--solar)' }, { key: 'wasted', label: 'Wasted (estimate)', color: 'var(--solar-soft)' }]} />
+          <LegendItems items={[{ label: 'Made', color: 'var(--solar)' }, { label: 'Wasted: panels held back (estimate)', color: 'var(--solar-soft)' }]} />
+          <Note>
+            Wasted = while the battery is full and not charging, what the panels usually make at that time of day
+            (median over 7 days when nothing held them back) minus what they made. A rough estimate.
+          </Note>
         </Panel>
         <Panel className="narrow" title="Panels and inverter">
           <KV rows={[

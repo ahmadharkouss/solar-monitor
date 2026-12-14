@@ -102,6 +102,8 @@ export interface DayLite {
   offgrid_peak_ts: number | null
   offgrid_high_load_samples: number
   energy: Energy
+  solar_wasted_kwh: number   // estimate: what the panels could have made while held back
+  solar_held_back_s: number
 }
 
 export interface DaySummary extends DayLite {

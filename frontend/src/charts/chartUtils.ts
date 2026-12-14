@@ -4,15 +4,18 @@ export const MAX_GAP_S = 1200 // samples further apart than this break lines
 
 export type Band = { x1: number; x2: number }
 
-/** Runs of consecutive samples that match ``pred``, for shading chart backgrounds. */
-export function bandsWhere(rs: Reading[], pred: (r: Reading) => boolean): Band[] {
+/** Runs of consecutive samples that match ``pred``, for shading chart backgrounds.
+ *  Runs closer than ``mergeGapS`` are joined, so flickering states read as one band. */
+export function bandsWhere(rs: Reading[], pred: (r: Reading) => boolean, mergeGapS = 0): Band[] {
   const out: Band[] = []
   let cur: Band | null = null
   rs.forEach((r, i) => {
     const next = rs[i + 1]
     const end = next && next.ts - r.ts <= MAX_GAP_S ? next.ts : r.ts + 300
     if (pred(r)) {
+      const last: Band | undefined = out[out.length - 1]
       if (cur && cur.x2 >= r.ts) cur.x2 = end
+      else if (!cur && last && r.ts - last.x2 <= mergeGapS) { cur = last; cur.x2 = end }
       else {
         cur = { x1: r.ts, x2: end }
         out.push(cur)

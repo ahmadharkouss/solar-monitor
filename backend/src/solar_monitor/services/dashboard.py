@@ -9,7 +9,7 @@ from typing import Any
 
 from ..config import Settings
 from ..domain.battery import BatteryModel, LoadProfile, offgrid_loads
-from ..domain.energy import energy_totals
+from ..domain.energy import energy_totals, solar_profile, wasted_solar
 from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer
 from ..domain.models import Reading
 from ..storage.base import Storage
@@ -125,7 +125,9 @@ class DashboardService:
         pv_rs = [r for r in day_rs if r.pv_w is not None]
         peak_pv = max(pv_rs, key=lambda r: r.pv_w, default=None)
         rated = self.settings.system.inverter_rated_w
-        energy = energy_totals(day_rs, start, min(end, now), self.grid.max_gap_s, self.battery.eff)
+        energy = energy_totals(day_rs, start, min(end, now), self.grid.max_gap_s)
+        profile = solar_profile(self.storage.range(start - self.window_s, end), self.tz)
+        wasted_kwh, held_s = wasted_solar(day_rs, start, min(end, now), self.grid.max_gap_s, profile, self.tz)
 
         out: dict[str, Any] = {
             "date": day.isoformat(),
@@ -147,6 +149,8 @@ class DashboardService:
             "offgrid_peak_ts": peak_load.ts if peak_load else None,
             "offgrid_high_load_samples": sum(1 for x in loads if rated and x > 0.8 * rated),
             "energy": energy.to_dict(),
+            "solar_wasted_kwh": round(wasted_kwh, 2),   # estimate, see domain/energy.py
+            "solar_held_back_s": held_s,
         }
         if not detail:
             return out

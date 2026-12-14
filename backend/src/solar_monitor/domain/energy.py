@@ -8,8 +8,9 @@ The splits are estimates from snapshots, not metered values:
 
 * House energy is counted only off-grid (with the grid on, the house runs on
   its own line and the inverter's load is ~0).
-* Off-grid, the battery's share of the house load is its DC output times the
-  inverter efficiency (capped at the load); solar supplies the rest.
+* Off-grid, solar feeds the house first: solar straight to the house is the solar
+  power not going into the battery, capped at the load. The battery covers the rest
+  (so with no sun, the house is 100 % battery).
 * Battery charging on grid: whatever the panels can't explain came from the grid.
 """
 
@@ -17,6 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass
+from datetime import datetime
+from statistics import median
 
 from .grid import NOMINAL_STEP_S
 from .models import Reading
@@ -56,8 +59,7 @@ def spans(readings: Sequence[Reading], start: int, end: int, max_gap_s: int,
             yield r, e - s
 
 
-def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: int,
-                  inverter_efficiency: float) -> EnergyTotals:
+def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: int) -> EnergyTotals:
     t = EnergyTotals()
     for r, dt in spans(readings, start, end, max_gap_s):
         h = dt / 3.6e6  # W·s -> kWh
@@ -72,8 +74,52 @@ def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: 
             t.discharged_kwh += -bw * h
         if r.mode == "off_grid" and r.load_w is not None:
             load = max(0.0, r.load_w)
-            from_batt = min(load, max(0.0, -(bw or 0.0)) * inverter_efficiency)
+            from_solar = min(load, max(0.0, pv - max(0.0, bw or 0.0)))
             t.house_kwh += load * h
-            t.house_from_battery_kwh += from_batt * h
-            t.house_from_solar_kwh += (load - from_batt) * h
+            t.house_from_solar_kwh += from_solar * h
+            t.house_from_battery_kwh += (load - from_solar) * h
     return t
+
+
+# ---------------------------------------------------------------- wasted solar
+#
+# When the battery is full and nothing draws the surplus (grid on: the house is on
+# its own line; grid off: the house already gets what it needs), the inverter holds
+# the panels back. That loss is not reported, so it is estimated: the panels could
+# have made what they usually make at that time of day when nothing holds them back
+# (median of such samples per half-hour over the history window).
+
+FULL_SOC = 98.0
+CHARGING_W = 100.0   # above this the battery still takes solar, so nothing is held back
+SLOT_S = 1800
+
+
+def held_back(r: Reading) -> bool:
+    bw = battery_w(r)
+    return (r.batt_soc or 0) >= FULL_SOC and (bw is None or bw <= CHARGING_W)
+
+
+def solar_profile(readings: Sequence[Reading], tz) -> dict[int, float]:
+    """Half-hour slot of the local day -> median solar W when not held back."""
+    by_slot: dict[int, list[float]] = {}
+    for r in readings:
+        if r.pv_w is None or held_back(r):
+            continue
+        t = datetime.fromtimestamp(r.ts, tz)
+        by_slot.setdefault((t.hour * 3600 + t.minute * 60) // SLOT_S, []).append(max(0.0, r.pv_w))
+    return {k: median(v) for k, v in by_slot.items()}
+
+
+def wasted_solar(readings: Sequence[Reading], start: int, end: int, max_gap_s: int,
+                 profile: dict[int, float], tz) -> tuple[float, int]:
+    """(estimated kWh the panels could have made but were held back, seconds held back)."""
+    kwh, held_s = 0.0, 0
+    for r, dt in spans(readings, start, end, max_gap_s):
+        if not held_back(r):
+            continue
+        t = datetime.fromtimestamp(r.ts, tz)
+        possible = profile.get((t.hour * 3600 + t.minute * 60) // SLOT_S, 0.0)
+        if possible > CHARGING_W:  # daytime only
+            held_s += dt
+            kwh += max(0.0, possible - max(0.0, r.pv_w or 0.0)) * dt / 3.6e6
+    return kwh, held_s
