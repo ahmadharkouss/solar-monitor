@@ -3,7 +3,7 @@ import { GridDayBar } from '../components/GridDayBar'
 import { BatteryIcon, BoltIcon, SunIcon, TowerIcon, TowerOffIcon } from '../components/Icons'
 import { PageHead } from '../components/PageHead'
 import { RuntimeHero } from '../components/RuntimeHero'
-import { Meter, Panel } from '../components/ui'
+import { LegendItems, Meter, Panel } from '../components/ui'
 import { acCurrent, battState, battW, gridEvents } from '../lib/derive'
 import { clock, dur, untilLabel, watts } from '../lib/format'
 import { HouseScene } from '../visuals/HouseScene'
@@ -72,11 +72,17 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
           <div className="panel-head" style={{ marginTop: 4 }}>
             <span className="lbl">Battery level</span>
             <span className="small muted mono">
-              {r.batt_soc}% now{proj?.until ? `, reaches cut-off around ${untilLabel(proj.until, live.now)} at typical use` : ''}
+              {r.batt_soc}% now{proj?.until ? `, reaches cut-off around ${untilLabel(proj.until, live.now)} on a usual day` : ''}
             </span>
           </div>
           <BatteryChart history={history.filter((h) => h.ts >= dayStart)} projection={proj} now={live.now} from={dayStart}
             cutoffSoc={live.battery.cutoff_soc} height={180} />
+          <LegendItems items={[
+            { label: 'Battery', color: 'var(--batt)', kind: 'line' },
+            { label: 'Projection', color: 'var(--batt)', kind: 'dash' },
+            { label: 'Grid off', color: 'var(--off-soft)' },
+            { label: 'Solar producing', color: 'var(--solar)' },
+          ]} />
         </Panel>
         <Panel className="narrow" title="Grid events" sub="Today">
           {events.length === 0 ? <p className="note">No grid changes yet today.</p> : (

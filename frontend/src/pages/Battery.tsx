@@ -65,10 +65,10 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
             note="no off-grid readings in the last hour" hint="Average of the last hour's off-grid readings." />
           <RuntimeCard title="Usual" r={rt.at_typical_load} now={live.now}
             note="needs outage history" hint="Average off-grid load over 7 days." />
-          <RuntimeCard title="Hour by hour" now={live.now} highlight={!offGrid}
+          <RuntimeCard title="Your usual day" now={live.now} highlight={!offGrid}
             r={proj?.hours != null && proj.until != null ? { hours: proj.hours, until: proj.until, load_w: proj.avg_load_w } : null}
             note={proj?.beyond_max ? `more than ${proj.max_h ?? 72} h` : 'needs outage history'}
-            hint="Typical load and solar for each hour of the day." />
+            hint="Follows your usual use at each hour (more in the evening, less at night) and the usual sun. Best guess for a long cut." />
         </div>
         <p className="note">
           Formula: ({bt.soc}% − {bt.cutoff_soc}%) × {bt.capacity_kwh} kWh = {bt.usable_kwh?.toFixed(2)} kWh usable,
@@ -76,12 +76,13 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
         </p>
       </Panel>
 
-      <Panel title="Battery over time" sub="today, with the hour-by-hour projection">
+      <Panel title="Battery over time" sub="today, with the projection for your usual day">
         <BatteryChart history={history.filter((h) => h.ts >= dayStart)} projection={proj} now={live.now} from={dayStart} cutoffSoc={bt.cutoff_soc} />
         <LegendItems items={[
           { label: 'Measured', color: 'var(--batt)', kind: 'line' },
           { label: 'Projection', color: 'var(--batt)', kind: 'dash' },
           { label: 'Grid off', color: 'var(--off-soft)' },
+          { label: 'Solar producing (strip at the bottom)', color: 'var(--solar)' },
         ]} />
       </Panel>
     </>

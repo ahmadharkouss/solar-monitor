@@ -24,7 +24,7 @@ export function RuntimeHero({ live }: { live: Live }) {
   const offGrid = live.grid.mode === 'off_grid'
   const proj = rt.projection
   // Off-grid: last hour's average load (steadier than one 5-minute snapshot).
-  // Grid on: what would happen if it went off now, hour by hour.
+  // Grid on: what would happen if it went off now, following the usual daily pattern.
   const head = offGrid ? (rt.at_recent_load ?? rt.at_current_load) : null
   const hours = offGrid ? head?.hours : proj?.hours
   const until = offGrid ? head?.until : proj?.until
@@ -32,7 +32,7 @@ export function RuntimeHero({ live }: { live: Live }) {
 
   return (
     <Panel className="hero" title={offGrid ? 'Battery lasts' : 'If the grid goes off now'}
-      sub={offGrid ? (rt.at_recent_load ? 'last-hour average' : 'current load') : 'typical use, hour by hour'}>
+      sub={offGrid ? (rt.at_recent_load ? 'last-hour average' : 'current load') : 'your usual day'}>
       <div className="stack" style={{ gap: 6 }}>
         {hours != null ? <Big hours={hours} warn={hours < 2} /> : (
           <div className="runtime-big"><span className="n" style={{ fontSize: 34 }}>
@@ -42,7 +42,7 @@ export function RuntimeHero({ live }: { live: Live }) {
         {until != null && <div style={{ fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>until {untilLabel(until, now)}</div>}
         <div className="small muted mono">
           {offGrid && head ? `at ${w(head.load_w)}${rt.at_recent_load ? ", the last hour's average" : ', the latest reading'}`
-            : proj ? `at about ${w(proj.avg_load_w)} on average, with typical solar` : 'needs a few days of outage data'}
+            : proj ? `if the house uses what it usually does at each hour, with the usual sun` : 'needs a few days of outage data'}
         </div>
       </div>
 
@@ -61,7 +61,7 @@ export function RuntimeHero({ live }: { live: Live }) {
         ...(offGrid ? [row('Load right now', rt.at_current_load, now)] : []),
         row('Usual load', rt.at_typical_load, now),
         ...(offGrid ? [[
-          'Hour by hour', proj?.hours != null ? hm(proj.hours) : proj?.beyond_max ? `${proj.max_h ?? 72} h +` : '–',
+          'Your usual day', proj?.hours != null ? hm(proj.hours) : proj?.beyond_max ? `${proj.max_h ?? 72} h +` : '–',
           proj?.until ? `until ${untilLabel(proj.until, now)}` : undefined,
         ] as [string, string, string?]] : []),
       ]} />

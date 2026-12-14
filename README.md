@@ -6,7 +6,7 @@ SmartESS / DessMonitor app and runs **alongside** SmartESS without changing anyt
 The dashboard answers first:
 
 - **How long will the battery last?** At the current house load, the last hour's average, your usual load,
-  and an hour-by-hour projection using your typical load and solar for each hour of the day.
+  and a projection for "your usual day": what the house usually uses and the sun it usually gets at each hour.
 - **When is the grid on or off?** The current state and since when, plus a 24-hour timeline per day
   with every grid cut, how long it lasted, the battery change and the energy the house used.
 

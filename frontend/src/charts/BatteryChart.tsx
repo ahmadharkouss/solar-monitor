@@ -10,11 +10,14 @@ import {
   YAxis,
 } from 'recharts'
 import type { Projection, Reading } from '../api/types'
-import { clock } from '../lib/format'
+import { clock, watts } from '../lib/format'
 import { EndLabel, TipBox } from './ChartParts'
-import { axisProps, hourTicks, offGridBands, withGaps } from './chartUtils'
+import { axisProps, bandsWhere, hourTicks, offGridBands, withGaps } from './chartUtils'
 
-type SocRow = { ts: number; soc: number | null; proj: number | null; mode?: string | null }
+type SocRow = { ts: number; soc: number | null; proj: number | null; mode?: string | null; pv?: number | null }
+
+const SOLAR_ON_W = 50 // the strip marks when the panels make at least this
+const STRIP: [number, number] = [-9, -2] // strip under the 0 % line, in axis units
 
 export function BatteryChart({ history, projection, now, from, cutoffSoc, height = 260 }: {
   history: Reading[]
@@ -25,7 +28,7 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, height
   height?: number
 }) {
   const hist: SocRow[] = withGaps<SocRow>(
-    history.filter((r) => r.batt_soc != null).map((r) => ({ ts: r.ts, soc: r.batt_soc, proj: null, mode: r.mode })),
+    history.filter((r) => r.batt_soc != null).map((r) => ({ ts: r.ts, soc: r.batt_soc, proj: null, mode: r.mode, pv: r.pv_w })),
     (ts) => ({ ts, soc: null, proj: null, mode: null }),
   )
   const last = hist.length ? hist[hist.length - 1] : null
@@ -35,6 +38,7 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, height
   const data = [...hist, ...proj]
   const to = Math.max(now + 3600, proj.length ? proj[proj.length - 1].ts : now)
   const bands = offGridBands(history)
+  const sun = bandsWhere(history, (r) => (r.pv_w ?? 0) >= SOLAR_ON_W, 900)
   const lastHist = hist.length - 1
   const lastProj = data.length - 1
 
@@ -45,8 +49,12 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, height
         {bands.map((b) => (
           <ReferenceArea key={b.x1} x1={Math.max(b.x1, from)} x2={b.x2} fill="var(--off-soft)" fillOpacity={1} ifOverflow="hidden" />
         ))}
+        {sun.map((b) => (
+          <ReferenceArea key={`sun-${b.x1}`} x1={Math.max(b.x1, from)} x2={b.x2} y1={STRIP[0]} y2={STRIP[1]}
+            fill="var(--solar)" fillOpacity={0.85} ifOverflow="hidden" />
+        ))}
         <XAxis dataKey="ts" type="number" domain={[from, to]} ticks={hourTicks(from, to, 3)} tickFormatter={(t) => clock(t)} {...axisProps} />
-        <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} {...axisProps} axisLine={false} />
+        <YAxis domain={[STRIP[0], 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} {...axisProps} axisLine={false} />
         <ReferenceLine y={cutoffSoc} stroke="var(--crit)" strokeOpacity={0.6}
           label={{ value: `cut-off ${cutoffSoc}%`, position: 'insideBottomLeft', fill: 'var(--muted)', fontSize: 12 }} />
         <ReferenceLine x={now} stroke="var(--line-strong)" label={{ value: 'now', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
@@ -56,10 +64,11 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, height
             const p = active && payload?.[0]?.payload as SocRow | undefined
             if (!p) return null
             return p.proj != null && p.soc == null
-              ? <TipBox title={`${clock(p.ts)} · projected`} rows={[['Battery', `${p.proj.toFixed(0)}%`, 'var(--batt)']]} />
+              ? <TipBox title={`${clock(p.ts)} · projected`} rows={[['Battery', `${p.proj.toFixed(0)}%`, 'var(--batt)'], ['Assumes', 'your usual use and sun']]} />
               : <TipBox title={clock(p.ts)} rows={[
                   ['Battery', p.soc != null ? `${p.soc}%` : '–', 'var(--batt)'],
                   ['Grid', p.mode === 'off_grid' ? 'off (on battery)' : p.mode === 'grid' ? 'on' : '–'],
+                  ['Solar', p.pv != null ? watts(p.pv) : '–', 'var(--solar)'],
                 ]} />
           }}
         />
