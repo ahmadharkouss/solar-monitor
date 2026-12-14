@@ -25,7 +25,7 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
         <Panel className="wide" title="Live power flow" sub={clock(r.ts)}>
           <HouseScene reading={r} ratedW={rated} />
         </Panel>
-        <div className="narrow stack first-mobile"><RuntimeHero live={live} /></div>
+        <div className="narrow stack fill first-mobile"><RuntimeHero live={live} /></div>
       </div>
 
       <div className="row">

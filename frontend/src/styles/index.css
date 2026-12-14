@@ -265,3 +265,4 @@ a.tile:focus-visible { outline: 2px solid var(--batt-ink); outline-offset: 2px; 
   .runtime-big .n { font-size: 44px; line-height: 48px; }
 }
 .tile > .stat { background: none; padding: 0; }
+.fill > .panel { flex: 1; }
