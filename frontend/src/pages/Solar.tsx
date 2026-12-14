@@ -15,6 +15,8 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
     : lastOut && live.now - lastOut.ts < 3600 ? 'Little or no sun' : 'Idle, sun is down'
   const arr = config.pv.est_array_w
   const week = (days ?? []).slice(-7)
+  // Leftover voltage with no power (dusk, night) is meaningless, so show 0 then.
+  const panelV = pv > IDLE_W && r.pv_v != null ? Math.round(r.pv_v) : 0
 
   return (
     <>
@@ -59,7 +61,7 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
           <KV rows={[
             ['Panels', `${config.pv.panel_count}`, 'all on PV input 1'],
             ['Array size', arr ? `≈ ${(arr / 1000).toFixed(1)} kWp` : '–', config.pv.est_panel_w ? `estimate: ${config.pv.est_panel_w} W per panel` : undefined],
-            ['Panel voltage now', r.pv_v != null ? `${r.pv_v.toFixed(0)} V` : '–'],
+            ['Panel voltage now', `${panelV} / ${config.pv.typical_v ?? '–'} V`, pv > IDLE_W ? 'now / usual in sun' : 'no output, shown as 0'],
             ['Inverter solar input', config.inverter.mppt_v_max ? `up to ${config.inverter.mppt_v_max} V` : '–', 'MPPT range'],
             ['Inverter output limit', `${config.inverter.rated_w.toLocaleString('en-US')} W`],
           ]} />

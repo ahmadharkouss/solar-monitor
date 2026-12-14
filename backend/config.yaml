@@ -25,6 +25,7 @@ system:
   pv:
     panel_count: 11
     est_panel_w: 390         # estimate, label not yet checked
+    typical_v: 350           # usual array voltage while producing (11 in series); shown as "now / typical"
   mode_detection:
     grid_on_min_v: 170       # grid voltage above this => grid present
 

@@ -158,6 +158,7 @@ Planned extensions plug in without touching the API or frontend:
 | `source` | `dess_cloud` | data source adapter |
 | `system.battery.count` / `capacity_kwh_each` | 1 / 9.5 | total capacity = count × each |
 | `system.battery.cutoff_soc` | 10 | SOC (%) at which the inverter stops discharging (its low-battery cut-off). Runtime counts only the energy above it |
+| `system.pv.typical_v` | 350 | usual array voltage in sun; the Solar tab shows panel voltage as "now / typical" (0 when the panels make no power) |
 | `system.battery.cutoff_soc_confirmed` | false | set to `true` once `cutoff_soc` is checked in SmartESS. The dashboard shows "assumed" until then |
 | `system.inverter.efficiency` | 0.92 | DC → AC efficiency for runtime |
 | `system.mode_detection.grid_on_min_v` | 170 | grid voltage above this = grid on |

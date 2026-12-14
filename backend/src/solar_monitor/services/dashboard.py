@@ -180,6 +180,7 @@ class DashboardService:
             "pv": {
                 "panel_count": s.panel_count, "est_panel_w": s.est_panel_w,
                 "est_array_w": s.panel_count * s.est_panel_w if s.est_panel_w else None,
+                "typical_v": s.pv_typical_v,
             },
             "grid_on_min_v": s.grid_on_min_v,
         }

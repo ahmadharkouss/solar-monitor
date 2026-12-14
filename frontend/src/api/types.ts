@@ -122,6 +122,6 @@ export interface SystemConfig {
     cutoff_soc_confirmed: boolean
   }
   inverter: { model: string; rated_w: number; efficiency: number; mppt_v_max: number | null }
-  pv: { panel_count: number; est_panel_w: number | null; est_array_w: number | null }
+  pv: { panel_count: number; est_panel_w: number | null; est_array_w: number | null; typical_v: number | null }
   grid_on_min_v: number
 }

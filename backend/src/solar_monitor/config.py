@@ -44,6 +44,7 @@ class SystemSettings:
     inverter_model: str = ""
     mppt_v_max: float | None = None
     est_panel_w: float | None = None   # estimate until the panel label is checked
+    pv_typical_v: float | None = None  # usual array voltage while producing
 
 
 @dataclass(frozen=True)
@@ -135,6 +136,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
             inverter_model=str(inv.get("model") or ""),
             mppt_v_max=_opt_float(inv.get("mppt_v_max")),
             est_panel_w=_opt_float(s.get("pv", {}).get("est_panel_w")),
+            pv_typical_v=_opt_float(s.get("pv", {}).get("typical_v")),
         ),
         cloud=CloudSettings(
             base_url=c.get("base_url", "https://api.dessmonitor.com/public/"),
