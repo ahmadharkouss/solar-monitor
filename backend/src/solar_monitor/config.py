@@ -26,6 +26,8 @@ class BatterySettings:
     nominal_v: float
     cutoff_soc: float            # inverter stops discharging at this SOC (%)
     cutoff_soc_confirmed: bool   # False while the value is an assumption
+    model: str = ""
+    chemistry: str = ""
 
     @property
     def capacity_kwh(self) -> float:
@@ -39,6 +41,9 @@ class SystemSettings:
     inverter_efficiency: float
     panel_count: int
     grid_on_min_v: float
+    inverter_model: str = ""
+    mppt_v_max: float | None = None
+    est_panel_w: float | None = None   # estimate until the panel label is checked
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,10 @@ class Settings:
         return self.base_dir / ".env"
 
 
+def _opt_float(v: Any) -> float | None:
+    return None if v is None else float(v)
+
+
 def load_settings(path: str | Path | None = None) -> Settings:
     path = Path(path or os.environ.get("SOLAR_MONITOR_CONFIG") or DEFAULT_CONFIG).resolve()
     raw: dict[str, Any] = yaml.safe_load(path.read_text()) or {}
@@ -116,11 +125,16 @@ def load_settings(path: str | Path | None = None) -> Settings:
                 nominal_v=float(b.get("nominal_v", 51.2)),
                 cutoff_soc=float(b.get("cutoff_soc", 10)),
                 cutoff_soc_confirmed=bool(b.get("cutoff_soc_confirmed", False)),
+                model=str(b.get("model") or ""),
+                chemistry=str(b.get("chemistry") or ""),
             ),
             inverter_rated_w=float(inv.get("rated_w", 0)),
             inverter_efficiency=float(inv.get("efficiency", 0.92)),
             panel_count=int(s.get("pv", {}).get("panel_count", 0)),
             grid_on_min_v=float(s.get("mode_detection", {}).get("grid_on_min_v", 170)),
+            inverter_model=str(inv.get("model") or ""),
+            mppt_v_max=_opt_float(inv.get("mppt_v_max")),
+            est_panel_w=_opt_float(s.get("pv", {}).get("est_panel_w")),
         ),
         cloud=CloudSettings(
             base_url=c.get("base_url", "https://api.dessmonitor.com/public/"),

@@ -42,3 +42,38 @@ export function localDate(ts: number, tz = TZ): string {
   // YYYY-MM-DD in the plant's timezone
   return new Date(ts * 1000).toLocaleDateString('en-CA', { timeZone: tz })
 }
+
+/** "1,180 W" — always watts, with thousands separator. */
+export function w(v: number | null | undefined): string {
+  return v == null ? '–' : `${Math.round(v).toLocaleString('en-US')} W`
+}
+
+export function kwh(v: number | null | undefined, digits = 2): string {
+  return v == null ? '–' : `${v.toFixed(digits)} kWh`
+}
+
+/** Short duration for tight spots: "2 h 06", "45 min". */
+export function hmShort(seconds: number): string {
+  const total = Math.round(seconds / 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return h === 0 ? `${m} min` : `${h} h ${String(m).padStart(2, '0')}`
+}
+
+/** "Sun 13" from YYYY-MM-DD. */
+export function shortDay(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+export function nowLabel(ts: number, tz = TZ): string {
+  return `${dayLabel(ts, tz)}, ${clock(ts, tz)}`
+}
+
+/** Epoch seconds of local midnight (plant time) for the day containing ``ts``. */
+export function startOfDay(ts: number, tz = TZ): number {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(ts * 1000))
+  const get = (t: string) => Number(p.find((x) => x.type === t)?.value ?? 0)
+  return Math.floor(ts) - (get('hour') * 3600 + get('minute') * 60 + get('second'))
+}

@@ -10,9 +10,21 @@ The dashboard answers first:
 - **When is the grid on or off?** The current state and since when, plus a 24-hour timeline per day
   with every grid cut, how long it lasted, the battery change and the energy the house used.
 
-It also shows battery, house load and solar charts for the last 24 h.
+The dashboard has seven tabs (bookmarkable as `#/battery`, `#/grid`, …):
 
-![Dashboard sections: runtime hero, tiles, runtime table, charts, grid timeline](docs/dashboard.png)
+| Tab | What it shows |
+|---|---|
+| **Overview** | Animated house scene: power flows from solar, battery and grid, with moving dots that speed up with power. Battery runtime, live tiles, today's grid bar and battery curve with projection, and grid events |
+| **Load** | Gauge against the inverter's 5.6 kW limit (green / amber / red zones), AC current and voltage, battery-side current, load history for the last hour / today / 7 days (peak, average, energy, readings above 80% of the limit) |
+| **Battery** | Battery graphic (wave while charging, drift while discharging, cut-off line), stored and usable kWh, pack voltage / current / power, the four runtime estimates side by side, battery level today with the projection |
+| **Solar** | Production now / today / peak / last output, today's solar curve with the "grid on and battery full, so panels held back" periods shaded, the last 7 days, panel and inverter limits |
+| **Grid** | Grid status, today's on/off time and bar, an outage log you can page back day by day, hours without grid over 7 days |
+| **Energy** | House energy during cuts per day for 14 days, split into battery and solar; a daily table; energy into the battery split into solar and grid |
+| **Config** | The system values from `config.yaml` (read-only) |
+
+Animations respect the system's "reduce motion" setting, and the dashboard follows the system's light or dark mode.
+
+![Overview tab: house scene with power flows, battery runtime, tiles, today's grid bar and events](docs/dashboard.png)
 
 ---
 
@@ -86,7 +98,7 @@ solar-monitor/
 │   │   │   └── sqlite.py         SQLiteStorage
 │   │   ├── services/             use cases
 │   │   │   ├── poller.py         fetch → store loop with backoff and backfill
-│   │   │   └── dashboard.py      live status, history, day summary
+│   │   │   └── dashboard.py      live status, history, day / multi-day summaries, system config
 │   │   ├── api/                  HTTP layer
 │   │   │   ├── app.py            create_app() factory, wires everything, serves frontend/dist
 │   │   │   └── routes.py         /api/* endpoints
@@ -97,12 +109,15 @@ solar-monitor/
 └── frontend/                     React 19 + TypeScript + Vite + Recharts
     └── src/
         ├── api/                  types.ts (API response shapes), client.ts (fetch calls)
-        ├── hooks/                useLiveData (live + 24 h history, 1 min refresh), useDaySummary
-        ├── components/           Hero, StatTiles, RuntimeTable, HistoryCharts, GridDayCard, Legend
-        ├── charts/               BatteryChart, PowerChart, GridTimeline + shared chart utils
-        ├── lib/format.ts         time / duration / power formatting (plant timezone)
-        ├── styles/index.css      design tokens (light + dark), layout
-        └── App.tsx               page composition only
+        ├── hooks/                useLiveData (live + 24 h history, 1 min refresh), useDaySummary, useDays,
+        │                         useConfig, useHashRoute (tab from the URL hash), useFetch
+        ├── pages/                one file per tab: Overview, Load, Battery, Solar, Grid, Energy, Config
+        ├── visuals/              animated SVGs: HouseScene (+ house-static.svg drawing), LoadGauge, BatteryGraphic
+        ├── components/           RuntimeHero, GridDayBar, PageHead, Icons, ui (Panel, KV, Stat, Segmented, …)
+        ├── charts/               BatteryChart, LoadChart, SolarChart, DayBars + shared chart utils
+        ├── lib/                  format.ts (time / power formatting, plant timezone), derive.ts (flows, events, load stats)
+        ├── styles/index.css      design tokens (light + dark), layout, animations
+        └── App.tsx               header, tabs, data loading
 ```
 
 ### Architecture
@@ -175,6 +190,8 @@ All endpoints are `GET`, return JSON, and use UTC epoch seconds for times.
 | `/api/live` | latest reading; battery `soc`, `stored_kwh`, `usable_kwh` (above the cut-off), `cutoff_soc`, `cutoff_soc_confirmed`; load now / last hour / usual; runtime `at_current_load`, `at_recent_load`, `at_typical_load`, `projection` (with SOC points); grid `mode` and `since`; data `age_s` and `stale` |
 | `/api/history?from=&to=` | readings in range. `from`/`to` are ISO 8601 (naive = plant time) or epoch seconds. Default is the last 24 h, max 92 days |
 | `/api/summary/day?date=YYYY-MM-DD` | PV kWh, SOC min/max, grid on / off / unknown seconds, number of cuts, longest cut, energy used on battery, avg/peak off-grid load, `intervals[]` (state, start, end, SOC change, avg load, kWh), and runtime for today |
+| `/api/summary/days?days=7&end=YYYY-MM-DD` | the same per-day totals for several days (oldest first, without `intervals`), up to 92 days |
+| `/api/config` | system values from `config.yaml`: battery, inverter, panels, timezone, poll interval |
 | `/api/status` | poller health: last success, consecutive failures, last error, newest stored reading |
 
 Interactive docs: http://127.0.0.1:8000/docs
@@ -201,6 +218,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 | Projection | 5-minute steps from now until the battery reaches the cut-off, using the median off-grid load and median solar for each hour of the day over the last 7 days. Hours with no data use the average load and zero solar, so the estimate errs short. The battery cannot charge past full |
 | Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
 | Day PV | the highest daily generation counter seen that day |
+| Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **House kWh**: load while off-grid only. **From battery**: battery output × inverter efficiency, capped at the load; **from solar**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
+| "Panels held back" | grid on and battery at 98% or more: the house doesn't use the inverter and the battery is full, so the inverter limits the panels |
 
 Missing values (`-`, `--`, `N/A`) are stored as null. A reading already stored (same timestamp) is not written twice.
 

@@ -17,7 +17,7 @@ export function EndLabel(props: { x?: number; y?: number; index?: number; text: 
   const { x, y, index, text, lastIndex } = props
   if (index !== lastIndex || x == null || y == null) return null
   return (
-    <text x={x + 6} y={y} dy={4} fontSize={12} fill="var(--text-primary)">
+    <text x={x + 6} y={y} dy={4} fontSize={12} fill="var(--text)">
       {text}
     </text>
   )

@@ -71,10 +71,24 @@ export interface Interval {
   energy_kwh?: number
 }
 
-export interface DaySummary {
+export interface Energy {
+  house_kwh: number
+  house_from_battery_kwh: number
+  house_from_solar_kwh: number
+  charged_kwh: number
+  charged_from_solar_kwh: number
+  charged_from_grid_kwh: number
+  discharged_kwh: number
+}
+
+/** /api/summary/days entries; /api/summary/day adds intervals and runtime. */
+export interface DayLite {
   date: string
   samples: number
+  first_ts: number | null
   pv_kwh: number | null
+  pv_peak_w: number | null
+  pv_peak_ts: number | null
   batt_soc_min: number | null
   batt_soc_max: number | null
   grid_on_s: number
@@ -85,5 +99,29 @@ export interface DaySummary {
   offgrid_energy_kwh: number
   offgrid_avg_load_w: number | null
   offgrid_peak_load_w: number | null
+  offgrid_peak_ts: number | null
+  offgrid_high_load_samples: number
+  energy: Energy
+}
+
+export interface DaySummary extends DayLite {
   intervals: Interval[]
+}
+
+export interface SystemConfig {
+  timezone: string
+  poll_interval_s: number
+  battery: {
+    model: string
+    chemistry: string
+    count: number
+    capacity_kwh: number
+    capacity_ah: number
+    nominal_v: number
+    cutoff_soc: number
+    cutoff_soc_confirmed: boolean
+  }
+  inverter: { model: string; rated_w: number; efficiency: number; mppt_v_max: number | null }
+  pv: { panel_count: number; est_panel_w: number | null; est_array_w: number | null }
+  grid_on_min_v: number
 }

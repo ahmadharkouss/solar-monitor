@@ -9,6 +9,7 @@ from typing import Any
 
 from ..config import Settings
 from ..domain.battery import BatteryModel, LoadProfile, offgrid_loads
+from ..domain.energy import energy_totals
 from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer
 from ..domain.models import Reading
 from ..storage.base import Storage
@@ -105,7 +106,8 @@ class DashboardService:
     def history(self, from_ts: int, to_ts: int) -> list[dict[str, Any]]:
         return [r.to_dict() for r in self.storage.range(from_ts, to_ts)]
 
-    def day_summary(self, day: date, now: int) -> dict[str, Any]:
+    def day_summary(self, day: date, now: int, detail: bool = True) -> dict[str, Any]:
+        """Totals for one local day. ``detail`` adds the interval list and runtime."""
         start, end = self.day_bounds(day)
         readings = self.storage.range(start - self.grid.max_gap_s, end)
         day_rs = [r for r in readings if start <= r.ts < end]
@@ -118,11 +120,20 @@ class DashboardService:
         socs = [r.batt_soc for r in day_rs if r.batt_soc is not None]
         pv_counters = [r.pv_day_kwh for r in day_rs if r.pv_day_kwh is not None]
         loads = offgrid_loads(day_rs)
+        off = [r for r in day_rs if r.mode == "off_grid" and r.load_w is not None]
+        peak_load = max(off, key=lambda r: r.load_w, default=None)
+        pv_rs = [r for r in day_rs if r.pv_w is not None]
+        peak_pv = max(pv_rs, key=lambda r: r.pv_w, default=None)
+        rated = self.settings.system.inverter_rated_w
+        energy = energy_totals(day_rs, start, min(end, now), self.grid.max_gap_s, self.battery.eff)
 
         out: dict[str, Any] = {
             "date": day.isoformat(),
             "samples": len(day_rs),
+            "first_ts": day_rs[0].ts if day_rs else None,
             "pv_kwh": max(pv_counters) if pv_counters else None,  # cloud's daily counter
+            "pv_peak_w": peak_pv.pv_w if peak_pv else None,
+            "pv_peak_ts": peak_pv.ts if peak_pv else None,
             "batt_soc_min": min(socs) if socs else None,
             "batt_soc_max": max(socs) if socs else None,
             "grid_on_s": totals["grid"],
@@ -132,10 +143,43 @@ class DashboardService:
             "longest_outage_s": max((o.duration_s for o in outages), default=0),
             "offgrid_energy_kwh": round(sum(o.energy_kwh or 0 for o in outages), 2),
             "offgrid_avg_load_w": round(statistics.fmean(loads)) if loads else None,
-            "offgrid_peak_load_w": max(loads) if loads else None,
-            "intervals": [iv.to_dict() for iv in ivs],
+            "offgrid_peak_load_w": peak_load.load_w if peak_load else None,
+            "offgrid_peak_ts": peak_load.ts if peak_load else None,
+            "offgrid_high_load_samples": sum(1 for x in loads if rated and x > 0.8 * rated),
+            "energy": energy.to_dict(),
         }
+        if not detail:
+            return out
+        out["intervals"] = [iv.to_dict() for iv in ivs]
         latest = self.storage.latest()
         if latest is not None and start <= now < end:
             out["runtime"] = self._runtime(latest, self._window(now), now)
         return out
+
+    def days(self, last: date, count: int, now: int) -> list[dict[str, Any]]:
+        """Light day summaries for ``count`` days ending at ``last``, oldest first."""
+        return [self.day_summary(last - timedelta(days=i), now, detail=False)
+                for i in reversed(range(count))]
+
+    def system_config(self) -> dict[str, Any]:
+        s = self.settings.system
+        b = s.battery
+        return {
+            "timezone": str(self.tz),
+            "poll_interval_s": self.settings.poller.interval_s,
+            "battery": {
+                "model": b.model, "chemistry": b.chemistry, "count": b.count,
+                "capacity_kwh": b.capacity_kwh, "capacity_ah": b.capacity_ah_each * b.count,
+                "nominal_v": b.nominal_v,
+                "cutoff_soc": b.cutoff_soc, "cutoff_soc_confirmed": b.cutoff_soc_confirmed,
+            },
+            "inverter": {
+                "model": s.inverter_model, "rated_w": s.inverter_rated_w,
+                "efficiency": s.inverter_efficiency, "mppt_v_max": s.mppt_v_max,
+            },
+            "pv": {
+                "panel_count": s.panel_count, "est_panel_w": s.est_panel_w,
+                "est_array_w": s.panel_count * s.est_panel_w if s.est_panel_w else None,
+            },
+            "grid_on_min_v": s.grid_on_min_v,
+        }

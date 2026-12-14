@@ -1,57 +1,76 @@
-import { useState } from 'react'
-import { GridDayCard } from './components/GridDayCard'
-import { Hero } from './components/Hero'
-import { HistoryCharts } from './components/HistoryCharts'
-import { RuntimeTable } from './components/RuntimeTable'
-import { StatTiles } from './components/StatTiles'
+import type { ReactNode } from 'react'
+import { BatteryIcon, BoltIcon, ChartIcon, HomeIcon, SlidersIcon, SunIcon, TowerIcon } from './components/Icons'
+import { useConfig } from './hooks/useConfig'
+import { useDays } from './hooks/useDays'
 import { useDaySummary } from './hooks/useDaySummary'
+import { type Tab, useHashRoute } from './hooks/useHashRoute'
 import { useLiveData } from './hooks/useLiveData'
-import { ago, clock } from './lib/format'
+import { ago, clock, nowLabel, startOfDay } from './lib/format'
+import { Battery } from './pages/Battery'
+import { Config } from './pages/Config'
+import type { PageCtx } from './pages/context'
+import { Energy } from './pages/Energy'
+import { Grid } from './pages/Grid'
+import { Load } from './pages/Load'
+import { Overview } from './pages/Overview'
+import { Solar } from './pages/Solar'
+
+const NAV: [Tab, string, ReactNode][] = [
+  ['overview', 'Overview', <HomeIcon key="i" />],
+  ['load', 'Load', <BoltIcon key="i" />],
+  ['battery', 'Battery', <BatteryIcon key="i" />],
+  ['solar', 'Solar', <SunIcon key="i" />],
+  ['grid', 'Grid', <TowerIcon key="i" />],
+  ['energy', 'Energy', <ChartIcon key="i" />],
+  ['config', 'Config', <SlidersIcon key="i" />],
+]
+
+const PAGES: Record<Tab, (ctx: PageCtx) => ReactNode> = {
+  overview: Overview, load: Load, battery: Battery, solar: Solar, grid: Grid, energy: Energy, config: Config,
+}
 
 export default function App() {
-  const { live, history, today, error, historyFrom } = useLiveData()
-  const [date, setDate] = useState(today)
-  const { day, error: dayError } = useDaySummary(date, live?.reading?.ts)
-
-  // Follow midnight: if the user was looking at "today", keep showing today.
-  // (adjusting state during render, as React recommends, instead of an effect)
-  const [prevToday, setPrevToday] = useState(today)
-  if (today !== prevToday) {
-    setPrevToday(today)
-    if (date === prevToday) setDate(today)
-  }
-
+  const tab = useHashRoute()
+  const { live, history, today, error } = useLiveData()
+  const readingTs = live?.reading?.ts
+  const { day, error: dayError } = useDaySummary(today, readingTs)
+  const { days } = useDays(14, readingTs)
+  const config = useConfig()
   const shownError = error ?? dayError
+  const Page = PAGES[tab]
+
   return (
-    <main className="viz-root">
-      <header className="row-between">
-        <h1>Solar monitor</h1>
-        {live?.reading && (
-          <span className={live.stale ? 'status status-serious' : 'muted'}>
-            Data from {clock(live.reading.ts)} ({ago(live.age_s)}){live.stale && ', cloud data is late'}
-          </span>
-        )}
-      </header>
-      {shownError && <div className="card status status-critical">{shownError}</div>}
-      {!live ? <p className="muted">Loading…</p> : !live.reading ? (
-        <div className="card">
-          No readings yet. Start the backend (<code>make serve</code>) and wait for the first poll.
+    <>
+      <header className="app-header">
+        <div className="inner">
+          <div className="topline">
+            <span className="brand"><SunIcon /> Solar monitor</span>
+            {live?.reading && (
+              <span className={`clock mono${live.stale ? ' late' : ''}`}>
+                {nowLabel(live.now)} · reading {clock(live.reading.ts)} ({ago(live.age_s)}){live.stale && ', cloud data is late'}
+              </span>
+            )}
+          </div>
+          <nav aria-label="Sections">
+            <ul className="tabs">
+              {NAV.map(([id, label, icon]) => (
+                <li key={id}>
+                  <a className="tablink" href={`#/${id}`} aria-current={tab === id ? 'page' : undefined}>{icon}<span>{label}</span></a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
-      ) : (
-        <>
-          <Hero live={live} />
-          <StatTiles live={live} day={date === today ? day : null} />
-          <RuntimeTable live={live} />
-          <HistoryCharts live={live} history={history} from={historyFrom} />
-          <GridDayCard date={date} setDate={setDate} day={day} today={today} />
-          <footer className="muted small">
-            Estimates use {live.battery.capacity_kwh} kWh capacity, the inverter's {live.battery.cutoff_soc}% low-battery
-            cut-off{live.battery.cutoff_soc_confirmed ? '' : ' (assumed: confirm it in SmartESS)'} and{' '}
-            {Math.round(live.battery.inverter_efficiency * 100)}% inverter efficiency (backend/config.yaml).
-            Times in {live.timezone}.
-          </footer>
-        </>
-      )}
-    </main>
+      </header>
+      <main className="page">
+        {shownError && <div className="banner crit" role="alert">Can't reach the backend: {shownError}</div>}
+        {!live || !config ? <p className="note">Loading…</p> : !live.reading ? (
+          <div className="banner warn">No readings yet. Start the backend (<code>make serve</code>) and wait for the first poll.</div>
+        ) : (
+          <Page live={live} reading={live.reading} history={history} today={today} day={day} days={days}
+            config={config} dayStart={startOfDay(live.now, live.timezone)} />
+        )}
+      </main>
+    </>
   )
 }

@@ -65,6 +65,21 @@ def summary_day(date_: str | None = Query(None, alias="date"),
     return svc.day_summary(day, int(time.time()))
 
 
+@router.get("/summary/days")
+def summary_days(days: int = Query(7, ge=1, le=MAX_HISTORY_DAYS), end: str | None = None,
+                 svc: DashboardService = Depends(get_dashboard)) -> dict[str, Any]:
+    try:
+        last = date.fromisoformat(end) if end else svc.today()
+    except ValueError:
+        raise HTTPException(400, "end must be YYYY-MM-DD")
+    return {"days": svc.days(last, days, int(time.time()))}
+
+
+@router.get("/config")
+def config(svc: DashboardService = Depends(get_dashboard)) -> dict[str, Any]:
+    return svc.system_config()
+
+
 @router.get("/status")
 def status(svc: DashboardService = Depends(get_dashboard),
            poller: Poller | None = Depends(get_poller)) -> dict[str, Any]:

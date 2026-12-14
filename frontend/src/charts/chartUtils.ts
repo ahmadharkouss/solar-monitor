@@ -2,14 +2,16 @@ import type { Reading } from '../api/types'
 
 export const MAX_GAP_S = 1200 // samples further apart than this break lines
 
-/** Runs of off-grid time, for shading chart backgrounds. */
-export function offGridBands(rs: Reading[]): { x1: number; x2: number }[] {
-  const out: { x1: number; x2: number }[] = []
-  let cur: { x1: number; x2: number } | null = null
+export type Band = { x1: number; x2: number }
+
+/** Runs of consecutive samples that match ``pred``, for shading chart backgrounds. */
+export function bandsWhere(rs: Reading[], pred: (r: Reading) => boolean): Band[] {
+  const out: Band[] = []
+  let cur: Band | null = null
   rs.forEach((r, i) => {
     const next = rs[i + 1]
     const end = next && next.ts - r.ts <= MAX_GAP_S ? next.ts : r.ts + 300
-    if (r.mode === 'off_grid') {
+    if (pred(r)) {
       if (cur && cur.x2 >= r.ts) cur.x2 = end
       else {
         cur = { x1: r.ts, x2: end }
@@ -18,6 +20,11 @@ export function offGridBands(rs: Reading[]): { x1: number; x2: number }[] {
     } else cur = null
   })
   return out
+}
+
+/** Runs of off-grid time. */
+export function offGridBands(rs: Reading[]): Band[] {
+  return bandsWhere(rs, (r) => r.mode === 'off_grid')
 }
 
 /** Insert null points where samples are far apart so lines show the gap. */
@@ -38,8 +45,12 @@ export function hourTicks(from: number, to: number, stepH: number): number[] {
   return ticks
 }
 
+export function wattTick(v: number): string {
+  return v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)} kW` : `${v} W`
+}
+
 export const axisProps = {
-  stroke: 'var(--baseline)',
-  tick: { fill: 'var(--text-secondary)', fontSize: 12 },
+  stroke: 'var(--line-strong)',
+  tick: { fill: 'var(--muted)', fontSize: 12 },
   tickLine: false,
 } as const

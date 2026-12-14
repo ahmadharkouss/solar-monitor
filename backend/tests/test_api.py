@@ -24,4 +24,11 @@ def test_endpoints(settings, tmp_path):
         day = c.get("/api/summary/day").json()
         assert day["samples"] >= 1 and day["outages"] >= 1
         assert c.get("/api/summary/day?date=nope").status_code == 400
+        assert "energy" in day and day["offgrid_peak_load_w"] == 600
+        days = c.get("/api/summary/days?days=3").json()["days"]
+        assert len(days) == 3 and "intervals" not in days[-1]
+        assert days[-1]["energy"]["house_kwh"] > 0
+        assert c.get("/api/summary/days?days=0").status_code == 422
+        cfg = c.get("/api/config").json()
+        assert cfg["battery"]["capacity_kwh"] == 9.5 and cfg["inverter"]["rated_w"] == 5600
         assert c.get("/api/status").json()["poller_running"] is False
