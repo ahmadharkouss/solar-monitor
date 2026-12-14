@@ -18,7 +18,7 @@ export interface FlowTotals {
   battChange: number
 }
 
-type Node = { name: string; color: string; ghost?: boolean; side: 'l' | 'm' | 'r'; key?: string; wasted?: number; hint?: string }
+type Node = { name: string; color: string; ghost?: boolean; side: 'l' | 'm' | 'r'; key?: string; wasted?: number; hint?: string; parts?: [string, number][] }
 
 const WASTE_ROOM = 64 // px kept above the chart for the wasted stub
 const WASTE_LEN = 110 // px the stub runs to the right; it ends well before the battery
@@ -30,8 +30,7 @@ const N: Record<string, Node> = {
   battery: { name: 'Battery', color: 'var(--batt)', side: 'm' },
   house: { name: 'House (during cuts)', color: 'var(--load)', side: 'r' },
   kept: { name: 'Kept in battery', color: 'var(--batt)', side: 'r', ghost: true, hint: 'What the battery gained, from its % going up' },
-  battlosses: { name: 'Battery losses', color: 'var(--line-strong)', side: 'r', hint: 'Charged in but not stored: heat while charging, plus reading errors' },
-  losses: { name: 'Losses & own use', color: 'var(--line-strong)', side: 'r', hint: 'The inverter running itself and converting power' },
+  losses: { name: 'Losses', color: 'var(--line-strong)', side: 'r', hint: 'Heat and the inverter running itself, plus some reading error' },
 }
 
 /** Flow links from totals; zero links (and nodes left without links) are dropped. */
@@ -49,14 +48,21 @@ function flowData(t: FlowTotals) {
     ['stored', 'battery', stored],
     ['battery', 'house', t.batteryToHouse],
     ['battery', 'kept', kept],
-    ['battery', 'battlosses', storeLoss],
-    ['battery', 'losses', battLoss],
+    ['battery', 'losses', battLoss + storeLoss],
     ['solar', 'losses', solarOther],
   ]
   const links = raw.filter(([, , v]) => v >= 0.01)
   const keys = [...new Set(links.flatMap(([s, d]) => [s, d]))]
   return {
-    nodes: keys.map((k) => ({ ...N[k], key: k, wasted: k === 'solar' && t.solarWasted >= 0.01 ? t.solarWasted : undefined })),
+    nodes: keys.map((k) => ({
+      ...N[k], key: k,
+      wasted: k === 'solar' && t.solarWasted >= 0.01 ? t.solarWasted : undefined,
+      parts: k === 'losses' ? [
+        ['Inverter running + solar conversion', solarOther],
+        ['Charging the battery (and reading error)', storeLoss],
+        ['Battery DC → house AC', battLoss],
+      ] as [string, number][] : undefined,
+    })),
     links: links.map(([s, d, v]) => ({ source: keys.indexOf(s), target: keys.indexOf(d), value: v })),
   }
 }
@@ -130,7 +136,8 @@ export function EnergyFlow({ totals, height = 340 }: { totals: FlowTotals; heigh
           const p = active && payload?.[0]?.payload?.payload
           if (!p) return null
           if (p.source && p.target) return <TipBox title={`${p.source.name} → ${p.target.name}`} rows={[['Energy', kwh(p.value)]]} />
-          return <TipBox title={p.name} rows={[['Energy', kwh(p.value)], ...(p.hint ? [['', p.hint] as [string, string]] : [])]} />
+          const parts = ((p.parts ?? []) as [string, number][]).filter(([, v]) => v >= 0.01).map(([l, v]) => [l, kwh(v)] as [string, string])
+          return <TipBox title={p.name} rows={[['Energy', kwh(p.value)], ...parts, ...(p.hint ? [['', p.hint] as [string, string]] : [])]} />
         }} />
       </Sankey>
     </ResponsiveContainer>

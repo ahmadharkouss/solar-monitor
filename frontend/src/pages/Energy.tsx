@@ -83,7 +83,7 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
               <Stat label="Made" value={kwh(t.solarMade)} />
               <Stat label="Powered the house" value={kwh(t.solarToHouse)} sub={`${pct(t.solarToHouse, t.solarMade)} of the solar`} />
               <Stat label="Charged the battery" value={kwh(t.solarToBattery)} sub={`${pct(t.solarToBattery, t.solarMade)} of the solar`} />
-              <Stat label="Losses & own use" value={kwh(solarOther)} sub={`${pct(solarOther, t.solarMade)} of the solar`} />
+              <Stat label="Losses" value={kwh(solarOther)} sub={`${pct(solarOther, t.solarMade)} of the solar`} />
               <Stat label="Wasted (estimate)" value={`≈ ${kwh(t.solarWasted)}`} sub={`held back ${dur(sum(chosen, (d) => d.solar_held_back_s))}`} />
             </div>
             <DayBars fmt={fmtKwh} tick={tickKwh} total="Made"
@@ -95,12 +95,12 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
               series={[
                 { key: 'house', label: 'To the house', color: 'var(--load)' },
                 { key: 'battery', label: 'Into the battery', color: 'var(--batt)' },
-                { key: 'losses', label: 'Losses & own use', color: 'var(--line-strong)' },
+                { key: 'losses', label: 'Losses', color: 'var(--line-strong)' },
                 { key: 'wasted', label: 'Wasted, not made (estimate)', color: 'var(--solar)', ghost: true },
               ]} />
             <LegendItems items={[
               { label: 'To the house', color: 'var(--load)' }, { label: 'Into the battery', color: 'var(--batt)' },
-              { label: 'Losses & own use', color: 'var(--line-strong)' }, { label: 'Wasted: could have made, not made (estimate)', color: 'var(--solar)', kind: 'dash' },
+              { label: 'Losses', color: 'var(--line-strong)' }, { label: 'Wasted: could have made, not made (estimate)', color: 'var(--solar)', kind: 'dash' },
             ]} />
             <Note>Last 14 days. Solid = made. Dashed = wasted (not made).</Note>
             <WastedInfo />
