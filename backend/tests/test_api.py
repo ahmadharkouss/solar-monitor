@@ -24,7 +24,7 @@ def test_endpoints(settings, tmp_path):
         day = c.get("/api/summary/day").json()
         assert day["samples"] >= 1 and day["outages"] >= 1
         assert c.get("/api/summary/day?date=nope").status_code == 400
-        assert "solar_wasted_kwh" in day and "energy" in day and day["offgrid_peak_load_w"] == 600
+        assert "solar_wasted_kwh" in day and "batt_soc_start" in day and "batt_soc_end" in day and "energy" in day and day["offgrid_peak_load_w"] == 600
         days = c.get("/api/summary/days?days=3").json()["days"]
         assert len(days) == 3 and "intervals" not in days[-1]
         assert days[-1]["energy"]["house_kwh"] > 0

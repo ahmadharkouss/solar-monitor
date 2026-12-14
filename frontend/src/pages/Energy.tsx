@@ -22,7 +22,7 @@ const tickKwh = (v: number) => `${v}`
 const sum = (ds: DayLite[], f: (d: DayLite) => number) => ds.reduce((s, d) => s + f(d), 0)
 const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '–')
 
-function totalsOf(ds: DayLite[]): FlowTotals {
+function totalsOf(ds: DayLite[], capacityKwh: number): FlowTotals {
   return {
     solarMade: sum(ds, (d) => d.energy.solar_kwh),
     solarWasted: sum(ds, (d) => d.solar_wasted_kwh),
@@ -31,6 +31,8 @@ function totalsOf(ds: DayLite[]): FlowTotals {
     gridToBattery: sum(ds, (d) => d.energy.charged_from_grid_kwh),
     batteryToHouse: sum(ds, (d) => d.energy.house_from_battery_kwh),
     discharged: sum(ds, (d) => d.energy.discharged_kwh),
+    battChange: sum(ds, (d) => d.batt_soc_start != null && d.batt_soc_end != null
+      ? ((d.batt_soc_end - d.batt_soc_start) / 100) * capacityKwh : 0),
   }
 }
 
@@ -39,12 +41,13 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
   const [detail, setDetail] = useState<Detail>('solar')
   const all = (days ?? []).filter((d) => d.samples > 0)
   const chosen = all.slice(-PERIOD_DAYS[period])
-  const t = totalsOf(chosen)
+  const t = totalsOf(chosen, live.battery.capacity_kwh)
   const offS = sum(chosen, (d) => d.off_grid_s)
   const house = t.solarToHouse + t.batteryToHouse
   const charged = t.solarToBattery + t.gridToBattery
   const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
   const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
+  const storeLoss = Math.max(0, charged + Math.max(0, -t.battChange) - t.discharged - Math.max(0, t.battChange))
   const label = period === 'today' ? 'today' : `last ${chosen.length} day${chosen.length === 1 ? '' : 's'}`
   const fortnight = days ?? []
   const dayLabel = (d: DayLite) => (fortnight.length > 7 ? shortDay(d.date).split(' ')[1] : shortDay(d.date))
@@ -111,6 +114,7 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
               <Stat label="Charged from grid" value={kwh(t.gridToBattery)} sub={`${pct(t.gridToBattery, charged)} of the charge`} />
               <Stat label="Gave to the house" value={kwh(t.batteryToHouse)} sub={`during ${dur(offS)} of cuts`} />
               <Stat label="Lost converting" value={kwh(battLoss)} sub="battery DC → house AC" />
+              <Stat label="Lost charging" value={kwh(storeLoss)} sub={`charged in but not stored · ${t.battChange >= 0 ? '+' : '−'}${kwh(Math.abs(t.battChange))} in the battery`} />
               <Stat label="Cycles" value={(t.discharged / live.battery.capacity_kwh).toFixed(2)} sub={`${kwh(t.discharged)} out of ${live.battery.capacity_kwh} kWh`} />
             </div>
             <DayBars fmt={fmtKwh} tick={tickKwh} signed

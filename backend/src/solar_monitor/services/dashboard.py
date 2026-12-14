@@ -138,6 +138,9 @@ class DashboardService:
             "pv_peak_ts": peak_pv.ts if peak_pv else None,
             "batt_soc_min": min(socs) if socs else None,
             "batt_soc_max": max(socs) if socs else None,
+            # first and last reading of the day: the change is what the battery really kept or gave up
+            "batt_soc_start": socs[0] if socs else None,
+            "batt_soc_end": socs[-1] if socs else None,
             "grid_on_s": totals["grid"],
             "off_grid_s": totals["off_grid"],
             "unknown_s": totals["unknown"],

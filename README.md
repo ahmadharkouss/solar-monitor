@@ -19,7 +19,7 @@ The dashboard has seven tabs (bookmarkable as `#/battery`, `#/grid`, …):
 | **Battery** | Battery graphic (wave while charging, drift while discharging, cut-off line), stored and usable kWh, pack voltage / current / power, the four runtime estimates side by side, battery level today with the projection |
 | **Solar** | Production now / today / peak / last output, today's solar curve with the "grid on and battery full, so panels held back" periods shaded, the last 7 days, panel and inverter limits |
 | **Grid** | Grid status, today's on/off time and bar, an outage log you can page back day by day, hours without grid over 7 days |
-| **Energy** | A flow diagram for today / 7 / 14 days: solar and grid on the left, the battery in the middle, the house (during cuts), losses, what stayed in the battery and wasted solar (estimate) on the right. Below it, Solar / Battery / House tabs: where the solar went, what charged and drained the battery, and what the house ran on during cuts, each with 14 days of daily bars |
+| **Energy** | A flow diagram for today / 7 / 14 days: solar and grid on the left, the battery in the middle, and on the right the house (during cuts), losses & own use, battery losses and what stayed in the battery. Wasted solar (an estimate, never made) is a dashed stub off the solar bar. "Kept in battery" / "Stored charge" come from the change in battery % (first to last reading of each day, × capacity); battery losses = charged in − taken out − that change. Below it, Solar / Battery / House tabs with 14 days of daily bars |
 | **Config** | The system values from `config.yaml` (read-only) |
 
 Animations respect the system's "reduce motion" setting, and the dashboard follows the system's light or dark mode.

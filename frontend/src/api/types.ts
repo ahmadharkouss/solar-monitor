@@ -92,6 +92,8 @@ export interface DayLite {
   pv_peak_ts: number | null
   batt_soc_min: number | null
   batt_soc_max: number | null
+  batt_soc_start: number | null // first reading of the day
+  batt_soc_end: number | null // last reading of the day
   grid_on_s: number
   off_grid_s: number
   unknown_s: number

@@ -14,6 +14,8 @@ export interface FlowTotals {
   gridToBattery: number
   batteryToHouse: number
   discharged: number
+  /** change in stored energy from the battery %, kWh: + it ended fuller, − emptier */
+  battChange: number
 }
 
 type Node = { name: string; color: string; ghost?: boolean; side: 'l' | 'm' | 'r'; key?: string; wasted?: number; hint?: string }
@@ -24,10 +26,11 @@ const WASTE_LEN = 110 // px the stub runs to the right; it ends well before the 
 const N: Record<string, Node> = {
   solar: { name: 'Solar', color: 'var(--solar)', side: 'l' },
   grid: { name: 'Grid', color: 'var(--on)', side: 'l' },
-  stored: { name: 'Stored charge', color: 'var(--batt)', side: 'l', ghost: true, hint: 'Used from what was already in the battery: more went out than came in' },
+  stored: { name: 'Stored charge', color: 'var(--batt)', side: 'l', ghost: true, hint: 'Used from what was already in the battery (its % went down)' },
   battery: { name: 'Battery', color: 'var(--batt)', side: 'm' },
   house: { name: 'House (during cuts)', color: 'var(--load)', side: 'r' },
-  kept: { name: 'Kept in battery', color: 'var(--batt)', side: 'r', ghost: true, hint: 'Charged in but not used yet: the battery holds more now than at the start' },
+  kept: { name: 'Kept in battery', color: 'var(--batt)', side: 'r', ghost: true, hint: 'What the battery gained, from its % going up' },
+  battlosses: { name: 'Battery losses', color: 'var(--line-strong)', side: 'r', hint: 'Charged in but not stored: heat while charging, plus reading errors' },
   losses: { name: 'Losses & own use', color: 'var(--line-strong)', side: 'r', hint: 'The inverter running itself and converting power' },
 }
 
@@ -36,14 +39,17 @@ function flowData(t: FlowTotals) {
   const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
   const battIn = t.solarToBattery + t.gridToBattery
   const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
-  const battOut = t.batteryToHouse + battLoss
+  const kept = Math.max(0, t.battChange)
+  const stored = Math.max(0, -t.battChange)
+  const storeLoss = Math.max(0, battIn + stored - t.discharged - kept)
   const raw: [string, string, number][] = [
     ['solar', 'house', t.solarToHouse],
     ['solar', 'battery', t.solarToBattery],
     ['grid', 'battery', t.gridToBattery],
-    ['stored', 'battery', Math.max(0, battOut - battIn)],
+    ['stored', 'battery', stored],
     ['battery', 'house', t.batteryToHouse],
-    ['battery', 'kept', Math.max(0, battIn - battOut)],
+    ['battery', 'kept', kept],
+    ['battery', 'battlosses', storeLoss],
     ['battery', 'losses', battLoss],
     ['solar', 'losses', solarOther],
   ]
