@@ -33,6 +33,11 @@ export interface Projection {
   max_h?: number
   avg_load_w: number
   points: { ts: number; soc: number }[]
+  /** Lowest point before the sun starts charging the battery again. */
+  sun_low?: { ts: number; soc: number } | null
+  basis_days?: number
+  /** Local hours with off-grid readings from fewer than 2 days. */
+  thin_hours?: number[]
 }
 
 export interface Live {

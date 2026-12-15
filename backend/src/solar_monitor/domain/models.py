@@ -66,6 +66,10 @@ class Projection:
     max_h: float
     avg_load_w: int
     points: list[ProjectionPoint] = field(default_factory=list)
+    # Lowest point before the sun starts charging again, when the run lasts that long.
+    sun_low: ProjectionPoint | None = None
+    basis_days: int = 0                                   # days with off-grid readings
+    thin_hours: list[int] = field(default_factory=list)   # hours seen on fewer than 2 days
 
 
 @dataclass

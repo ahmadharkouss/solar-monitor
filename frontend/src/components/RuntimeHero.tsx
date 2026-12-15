@@ -1,4 +1,5 @@
 import type { Live, Runtime } from '../api/types'
+import { projectionNotes } from '../lib/derive'
 import { hm, untilLabel, w } from '../lib/format'
 import { KV, Note, Panel } from './ui'
 
@@ -29,6 +30,7 @@ export function RuntimeHero({ live }: { live: Live }) {
   const hours = offGrid ? head?.hours : proj?.hours
   const until = offGrid ? head?.until : proj?.until
   const soc = b.soc ?? 0
+  const pn = projectionNotes(proj, now)
 
   return (
     <Panel className="hero" title={offGrid ? 'Battery lasts' : 'If the grid goes off now'}
@@ -44,6 +46,7 @@ export function RuntimeHero({ live }: { live: Live }) {
           {offGrid && head ? `at ${w(head.load_w)}${rt.at_recent_load ? ", the last hour's average" : ', the latest reading'}`
             : proj ? `if the house uses what it usually does at each hour, with the usual sun` : 'needs a few days of outage data'}
         </div>
+        {!offGrid && (pn.sun || pn.basis) && <div className="small muted">{[pn.sun, pn.basis].filter(Boolean).join(' ')}</div>}
       </div>
 
       <div className="stack" style={{ gap: 6 }}>

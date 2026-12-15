@@ -1,6 +1,6 @@
 // Pure helpers that turn API data into what the pages show.
-import type { Interval, Live, Reading } from '../api/types'
-import { clock, dur, watts } from './format'
+import type { Interval, Live, Projection, Reading } from '../api/types'
+import { clock, dur, untilLabel, watts } from './format'
 
 export const IDLE_W = 20 // below this a flow counts as idle
 
@@ -147,4 +147,33 @@ export function houseSplit(r: Reading): { solar: number; battery: number } | nul
   const load = Math.max(0, r.load_w)
   const solar = Math.min(load, Math.max(0, (r.pv_w ?? 0) - Math.max(0, battW(r) ?? 0)))
   return { solar, battery: load - solar }
+}
+
+
+/** "1, 2, 3, 5" -> "01–03, 05" */
+function hourRanges(hours: number[]): string {
+  const out: string[] = []
+  const pad = (h: number) => String(h).padStart(2, '0')
+  for (let i = 0; i < hours.length; ) {
+    let j = i
+    while (j + 1 < hours.length && hours[j + 1] === hours[j] + 1) j++
+    out.push(i === j ? pad(hours[i]) : `${pad(hours[i])}–${pad(hours[j])}`)
+    i = j + 1
+  }
+  return out.join(', ')
+}
+
+/** What the "your usual day" estimate rests on: the sun, and how much data. */
+export function projectionNotes(p: Projection | null | undefined, now: number): { sun: string | null; basis: string | null } {
+  if (!p) return { sun: null, basis: null }
+  const low = p.sun_low
+  const sun = low && (p.until == null || low.ts < p.until)
+    ? `Lowest about ${Math.round(low.soc)}% at ${untilLabel(low.ts, now)}, then the sun charges it. A cloudy day makes it much shorter.`
+    : null
+  const days = p.basis_days ?? 0
+  const thin = p.thin_hours ?? []
+  const basis = days >= 7 && thin.length === 0 ? null
+    : `Based on ${days} day${days === 1 ? '' : 's'} of outage readings.${thin.length
+      ? ` Hours seen on fewer than 2 days (${hourRanges(thin)}) lean on the overall average.` : ''}`
+  return { sun, basis }
 }

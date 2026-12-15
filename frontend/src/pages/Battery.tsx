@@ -2,13 +2,14 @@ import { BatteryChart } from '../charts/BatteryChart'
 import { PageHead } from '../components/PageHead'
 import { KV, LegendItems, Panel, Stat } from '../components/ui'
 import type { Runtime } from '../api/types'
-import { battState, battW } from '../lib/derive'
+import { battState, battW, projectionNotes } from '../lib/derive'
 import { clock, hm, untilLabel, w, watts } from '../lib/format'
 import { BatteryGraphic } from '../visuals/BatteryGraphic'
 import type { PageCtx } from './context'
 
-function RuntimeCard({ title, r, note, hint, now, highlight }: {
-  title: string; r: Runtime | null | undefined; note?: string; hint: string; now: number; highlight?: boolean
+function RuntimeCard({ title, r, note, hint, extra, now, highlight }: {
+  title: string; r: Runtime | null | undefined; note?: string; hint: string; extra?: (string | null)[]
+  now: number; highlight?: boolean
 }) {
   return (
     <div className="stat" style={highlight ? { background: 'var(--batt-soft)', outline: '1px solid var(--batt)' } : undefined}>
@@ -16,6 +17,7 @@ function RuntimeCard({ title, r, note, hint, now, highlight }: {
       <span className="v">{r ? hm(r.hours) : '–'}</span>
       <span className="s">{r ? `at ${w(r.load_w)} · until ${untilLabel(r.until, now)}` : note}</span>
       <span className="s" style={{ marginTop: 4 }}>{hint}</span>
+      {extra?.filter(Boolean).map((x) => <span key={x} className="s" style={{ marginTop: 4 }}>{x}</span>)}
     </div>
   )
 }
@@ -27,6 +29,7 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
   const rt = live.runtime
   const offGrid = r.mode === 'off_grid'
   const proj = rt.projection
+  const pn = projectionNotes(proj, live.now)
   const chem = [config.battery.chemistry, config.battery.model].filter(Boolean).join(' · ')
 
   return (
@@ -68,7 +71,8 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
           <RuntimeCard title="Your usual day" now={live.now} highlight={!offGrid}
             r={proj?.hours != null && proj.until != null ? { hours: proj.hours, until: proj.until, load_w: proj.avg_load_w } : null}
             note={proj?.beyond_max ? `more than ${proj.max_h ?? 72} h` : 'needs outage history'}
-            hint="Follows your usual use at each hour (more in the evening, less at night) and the usual sun. Best guess for a long cut." />
+            hint="Follows your usual use at each hour (more in the evening, less at night) and the usual sun."
+            extra={[pn.sun, pn.basis]} />
         </div>
         <p className="note">
           Formula: ({bt.soc}% − {bt.cutoff_soc}%) × {bt.capacity_kwh} kWh = {bt.usable_kwh?.toFixed(2)} kWh usable,
