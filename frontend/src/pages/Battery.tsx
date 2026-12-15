@@ -77,7 +77,7 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
       </Panel>
 
       <Panel title="Battery over time" sub="today, with the projection for your usual day">
-        <BatteryChart history={history.filter((h) => h.ts >= dayStart)} projection={proj} now={live.now} from={dayStart} cutoffSoc={bt.cutoff_soc} />
+        <BatteryChart history={history.filter((h) => h.ts >= dayStart)} projection={proj} now={live.now} from={dayStart} cutoffSoc={bt.cutoff_soc} warnSoc={bt.warn_soc} />
         <LegendItems items={[
           { label: 'Measured', color: 'var(--batt)', kind: 'line' },
           { label: 'Projection', color: 'var(--batt)', kind: 'dash' },

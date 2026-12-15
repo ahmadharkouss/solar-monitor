@@ -76,7 +76,7 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
             </span>
           </div>
           <BatteryChart history={history.filter((h) => h.ts >= dayStart)} projection={proj} now={live.now} from={dayStart}
-            cutoffSoc={live.battery.cutoff_soc} height={180} />
+            cutoffSoc={live.battery.cutoff_soc} warnSoc={live.battery.warn_soc} height={180} />
           <LegendItems items={[
             { label: 'Battery', color: 'var(--batt)', kind: 'line' },
             { label: 'Projection', color: 'var(--batt)', kind: 'dash' },

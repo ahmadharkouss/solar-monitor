@@ -19,12 +19,14 @@ type SocRow = { ts: number; soc: number | null; proj: number | null; mode?: stri
 const SOLAR_ON_W = 50 // the strip marks when the panels make at least this
 const STRIP: [number, number] = [-9, -2] // strip under the 0 % line, in axis units
 
-export function BatteryChart({ history, projection, now, from, cutoffSoc, height = 260 }: {
+export function BatteryChart({ history, projection, now, from, cutoffSoc, warnSoc, height = 260 }: {
   history: Reading[]
   projection: Projection | null
   now: number
   from: number
   cutoffSoc: number
+  /** low-battery alarm level (the inverter beeps) */
+  warnSoc?: number | null
   height?: number
 }) {
   const hist: SocRow[] = withGaps<SocRow>(
@@ -55,8 +57,12 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, height
         ))}
         <XAxis dataKey="ts" type="number" domain={[from, to]} ticks={hourTicks(from, to, 3)} tickFormatter={(t) => clock(t)} {...axisProps} />
         <YAxis domain={[STRIP[0], 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={(v) => `${v}%`} {...axisProps} axisLine={false} />
+        {warnSoc != null && warnSoc > cutoffSoc && (
+          <ReferenceLine y={warnSoc} stroke="var(--off)" strokeDasharray="5 4" strokeWidth={1.5}
+            label={{ value: `low-battery alarm ${warnSoc}%`, position: 'insideBottomLeft', fill: 'var(--muted)', fontSize: 12 }} />
+        )}
         <ReferenceLine y={cutoffSoc} stroke="var(--crit)" strokeOpacity={0.6}
-          label={{ value: `cut-off ${cutoffSoc}%`, position: 'insideBottomLeft', fill: 'var(--muted)', fontSize: 12 }} />
+          label={{ value: `cut-off ${cutoffSoc}%`, position: warnSoc != null && warnSoc > cutoffSoc ? 'insideTopLeft' : 'insideBottomLeft', fill: 'var(--muted)', fontSize: 12 }} />
         <ReferenceLine x={now} stroke="var(--line-strong)" label={{ value: 'now', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
         <Tooltip
           cursor={{ stroke: 'var(--line-strong)' }}

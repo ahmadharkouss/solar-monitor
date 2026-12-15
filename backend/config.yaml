@@ -15,7 +15,9 @@ system:
     # cut-off setting). Runtime = energy between the current SOC and this.
     # Read it in SmartESS (battery settings, "cut-off SOC") and set confirmed: true.
     cutoff_soc: 10
-    cutoff_soc_confirmed: false
+    cutoff_soc_confirmed: true
+    # The inverter beeps (low-battery alarm) when the SOC falls to this. Drawn on the battery charts.
+    warn_soc: 20
   inverter:
     model: Voltronic Axpert MKS II 5.6KW-A
     rated_w: 5600

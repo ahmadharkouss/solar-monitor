@@ -88,6 +88,7 @@ class DashboardService:
                 "capacity_kwh": b.capacity_kwh,
                 "cutoff_soc": b.cutoff_soc,
                 "cutoff_soc_confirmed": self.settings.system.battery.cutoff_soc_confirmed,
+                "warn_soc": self.settings.system.battery.warn_soc,
                 "inverter_efficiency": b.eff,
                 "soc": latest.batt_soc,
                 "stored_kwh": None if latest.batt_soc is None else round(b.stored_kwh(latest.batt_soc), 2),
@@ -179,6 +180,7 @@ class DashboardService:
                 "capacity_kwh": b.capacity_kwh, "capacity_ah": b.capacity_ah_each * b.count,
                 "nominal_v": b.nominal_v,
                 "cutoff_soc": b.cutoff_soc, "cutoff_soc_confirmed": b.cutoff_soc_confirmed,
+                "warn_soc": b.warn_soc,
             },
             "inverter": {
                 "model": s.inverter_model, "rated_w": s.inverter_rated_w,

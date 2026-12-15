@@ -45,6 +45,7 @@ export interface Live {
     capacity_kwh: number
     cutoff_soc: number
     cutoff_soc_confirmed: boolean
+    warn_soc: number | null // inverter's low-battery alarm
     inverter_efficiency: number
     soc: number | null
     stored_kwh: number | null
@@ -125,6 +126,7 @@ export interface SystemConfig {
     nominal_v: number
     cutoff_soc: number
     cutoff_soc_confirmed: boolean
+    warn_soc: number | null // inverter's low-battery alarm
   }
   inverter: { model: string; rated_w: number; efficiency: number; mppt_v_max: number | null }
   pv: { panel_count: number; est_panel_w: number | null; est_array_w: number | null; typical_v: number | null }

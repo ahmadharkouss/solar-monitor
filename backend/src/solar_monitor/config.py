@@ -26,6 +26,7 @@ class BatterySettings:
     nominal_v: float
     cutoff_soc: float            # inverter stops discharging at this SOC (%)
     cutoff_soc_confirmed: bool   # False while the value is an assumption
+    warn_soc: float | None = None  # inverter's low-battery alarm (%), for display
     model: str = ""
     chemistry: str = ""
 
@@ -126,6 +127,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
                 nominal_v=float(b.get("nominal_v", 51.2)),
                 cutoff_soc=float(b.get("cutoff_soc", 10)),
                 cutoff_soc_confirmed=bool(b.get("cutoff_soc_confirmed", False)),
+                warn_soc=_opt_float(b.get("warn_soc")),
                 model=str(b.get("model") or ""),
                 chemistry=str(b.get("chemistry") or ""),
             ),
