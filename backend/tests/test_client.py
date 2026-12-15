@@ -28,3 +28,56 @@ def test_token_cache_is_private(tmp_path):
     assert DessClient("u", "p", token_cache=path).token_valid()
     assert not DessClient("someone-else", "p", token_cache=path).token_valid()
     assert _sha1("p") not in path.read_text()
+
+
+class _Resp:
+    status_code = 200
+
+    def json(self):
+        return {"err": 0, "dat": {}}
+
+
+def _client_with_flaky_http(monkeypatch, failures):
+    import requests
+
+    from solar_monitor.sources.dess import client as mod
+
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    c = DessClient("u", "p", token_cache=None)
+    c._set_token({"token": "tk", "secret": "sc", "expire": 604800}, method="legacy", default_life=1)
+    calls = []
+
+    def get(url, timeout):
+        calls.append(url)
+        if len(calls) <= failures:
+            raise requests.ConnectTimeout("signed url here")
+        return _Resp()
+
+    monkeypatch.setattr(c._http, "get", get)
+    return c, calls, mod
+
+
+def test_network_error_is_retried(monkeypatch):
+    c, calls, _ = _client_with_flaky_http(monkeypatch, failures=2)
+    assert c.request("queryPlants", {})["err"] == 0
+    assert len(calls) == 3
+
+
+def test_network_error_gives_up_after_retries(monkeypatch):
+    c, calls, mod = _client_with_flaky_http(monkeypatch, failures=99)
+    with pytest.raises(mod.NetworkError) as e:
+        c.request("queryPlants", {})
+    assert len(calls) == 3
+    assert "signed url" not in str(e.value)
+
+
+def test_unreachable_backoff_is_capped():
+    from solar_monitor.config import PollerSettings
+    from solar_monitor.services.poller import Poller
+    from solar_monitor.sources.base import SourceError, Unreachable
+
+    p = Poller(None, None, PollerSettings(interval_s=300, max_backoff_s=3600, network_max_backoff_s=600,
+                                 backfill_days=7, embedded=True), None)
+    p.failures = 4
+    assert p.next_delay(Unreachable("x")) == 600
+    assert p.next_delay(SourceError("x")) == 2400

@@ -63,6 +63,7 @@ class CloudSettings:
 class PollerSettings:
     interval_s: int
     max_backoff_s: int
+    network_max_backoff_s: int
     backfill_days: int
     embedded: bool
 
@@ -153,6 +154,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
         poller=PollerSettings(
             interval_s=max(60, int(p.get("interval_s", 300))),
             max_backoff_s=int(p.get("max_backoff_s", 3600)),
+            network_max_backoff_s=int(p.get("network_max_backoff_s", 600)),
             backfill_days=int(p.get("backfill_days", 7)),
             embedded=bool(p.get("embedded", True)),
         ),

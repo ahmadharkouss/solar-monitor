@@ -91,6 +91,16 @@ class TransportError(DessError):
     """Network failure, HTTP error or non-JSON body."""
 
 
+class NetworkError(TransportError):
+    """The cloud could not be reached: connection refused, dropped or timed out."""
+
+
+# The route to the cloud drops some connections; a retry a few seconds later
+# usually gets through. These retry one failed request, they do not poll more.
+NET_RETRY_DELAYS_S = (15, 30)
+CONNECT_TIMEOUT_S = 10  # a healthy connection opens in well under a second
+
+
 @dataclass
 class Device:
     pn: str  # datalogger (collector) serial
@@ -139,7 +149,7 @@ class DessClient:
         self.base_url = base_url if base_url.endswith("/") else base_url + "/"
         self.ppr_login_url = ppr_login_url
         self.company_key = company_key
-        self.timeout = (min(35, timeout_s), timeout_s)
+        self.timeout = (min(CONNECT_TIMEOUT_S, timeout_s), timeout_s)
         self._cache_path = Path(token_cache) if token_cache else None
         self._http = requests.Session()
         self._http.headers.update(
@@ -205,6 +215,9 @@ class DessClient:
     def _get_json(self, url: str, action: str) -> dict[str, Any]:
         try:
             r = self._http.get(url, timeout=self.timeout)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            # The exception text contains the signed URL: report only its type.
+            raise NetworkError(f"{type(e).__name__} during {action}", action=action) from None
         except requests.RequestException as e:
             # The exception text contains the signed URL: report only its type.
             raise TransportError(f"{type(e).__name__} during {action}", action=action) from None
@@ -317,6 +330,15 @@ class DessClient:
             return self._signed(action, params)
 
     def _signed(self, action: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        for delay in NET_RETRY_DELAYS_S:
+            try:
+                return self._signed_once(action, params)
+            except NetworkError as e:
+                log.info("%s; retrying in %ds", e, delay)
+                time.sleep(delay)
+        return self._signed_once(action, params)
+
+    def _signed_once(self, action: str, params: dict[str, Any] | None) -> dict[str, Any]:
         assert self.token and self.secret
         salt = str(int(time.time() * 1000))
         a = _action_string(action, params)

@@ -8,8 +8,8 @@ from datetime import date
 
 from ...config import Settings
 from ...domain.models import Reading
-from ..base import RateLimited, SourceError
-from .client import ERR_NO_RECORD, DessClient, DessError, Device, RateLimitError
+from ..base import RateLimited, SourceError, Unreachable
+from .client import ERR_NO_RECORD, DessClient, DessError, Device, NetworkError, RateLimitError
 from .normalize import flat_to_titled, history_rows_to_titled, normalize_titled
 
 MAX_HISTORY_PAGES = 20  # a day at 5-min cadence is ~288 rows
@@ -63,6 +63,8 @@ class DessCloudSource:
             return fn(*args)
         except RateLimitError as e:
             raise RateLimited(str(e)) from e
+        except NetworkError as e:
+            raise Unreachable(str(e)) from e
         except DessError as e:
             raise SourceError(str(e)) from e
 
@@ -84,6 +86,8 @@ class DessCloudSource:
             except DessError as e:
                 if e.code == ERR_NO_RECORD:  # no (more) data for that day
                     break
+                if isinstance(e, NetworkError):
+                    raise Unreachable(str(e)) from e
                 raise SourceError(str(e)) from e
             dat = body.get("dat") or {}
             rows = history_rows_to_titled(dat)

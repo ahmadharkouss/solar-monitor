@@ -31,3 +31,7 @@ class SourceError(Exception):
 
 class RateLimited(SourceError):
     """The source asked us to slow down."""
+
+
+class Unreachable(SourceError):
+    """The source could not be reached (network); usually clears within minutes."""

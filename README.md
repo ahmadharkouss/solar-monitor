@@ -169,6 +169,7 @@ Planned extensions plug in without touching the API or frontend:
 | `cloud.token_cache` | `.cache/dess_token.json` | cached login token (mode 600, git-ignored) |
 | `poller.interval_s` | 300 | poll period (minimum 60 s; the cloud updates about every 5 min) |
 | `poller.max_backoff_s` | 3600 | longest wait after repeated failures |
+| `poller.network_max_backoff_s` | 600 | longest wait when the cloud can't be reached (each request is also retried twice, 15 s and 30 s later) |
 | `poller.backfill_days` | 7 | days of cloud history to load when data is missing |
 | `poller.embedded` | true | `serve` also runs the poller in a background thread |
 | `analytics.max_gap_s` | 1200 | samples further apart than this make a "no data" gap |

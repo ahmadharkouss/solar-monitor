@@ -47,6 +47,7 @@ cloud:
 poller:
   interval_s: 300            # never below the cloud refresh rate
   max_backoff_s: 3600
+  network_max_backoff_s: 600 # cloud unreachable (timeouts, dropped connections)
   backfill_days: 7           # on start, load cloud history for missing days
   embedded: true             # api.py runs the poller in a background thread
 

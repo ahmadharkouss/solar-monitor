@@ -2,7 +2,8 @@
 
 On start, and at most hourly while the newest stored reading is more than two
 poll periods old, days with missing data are backfilled from the source's
-history. Failures back off exponentially (longer when rate-limited).
+history. Failures back off exponentially (longer when rate-limited, capped
+low when the cloud simply could not be reached).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from ..config import PollerSettings
-from ..sources.base import DataSource, RateLimited
+from ..sources.base import DataSource, RateLimited, Unreachable
 from ..storage.base import Storage
 
 log = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ class Poller:
         self.source, self.storage = source, storage
         self.interval = settings.interval_s
         self.max_backoff = settings.max_backoff_s
+        self.network_max_backoff = settings.network_max_backoff_s
         self.backfill_days = settings.backfill_days
         self.tz = tz
         self.failures = 0
@@ -78,7 +80,10 @@ class Poller:
         if error is None:
             return self.interval
         base = self.interval * (4 if isinstance(error, RateLimited) else 1)
-        return min(self.max_backoff, base * 2 ** (self.failures - 1))
+        # A dropped connection says nothing about the cloud's health: keep the
+        # wait short so the data is not left an hour behind.
+        cap = self.network_max_backoff if isinstance(error, Unreachable) else self.max_backoff
+        return min(cap, base * 2 ** (self.failures - 1))
 
     def run(self, stop: threading.Event | None = None) -> None:
         stop = stop or threading.Event()
