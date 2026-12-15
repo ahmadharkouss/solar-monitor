@@ -26,7 +26,7 @@ export function GridDayBar({ intervals, dayStart, now }: { intervals: Interval[]
       </div>
       <LegendItems items={[
         { label: 'Grid on', color: 'var(--on)' },
-        { label: 'Grid off (on battery)', kind: 'hatch' },
+        { label: 'Grid off (house on solar / battery)', kind: 'hatch' },
         { label: 'No data', color: 'var(--nodata)' },
       ]} />
     </div>

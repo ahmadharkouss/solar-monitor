@@ -110,11 +110,25 @@ export function loadStats(rs: Reading[], ratedW: number, maxGapS = 1200): LoadSt
 }
 
 /** "Grid off for 2 h 41 min" style status for the page headers. */
+const SOURCE_MIN_W = 30 // below this a source counts as not supplying the house
+
+/** What the house runs on while off-grid, from one reading: "solar", "battery", "solar + battery". */
+export function offGridSource(r: Reading | null | undefined): string {
+  const s = r ? houseSplit(r) : null
+  if (!s) return 'on solar / battery'
+  const solar = s.solar >= SOURCE_MIN_W
+  const batt = s.battery >= SOURCE_MIN_W
+  if (solar && batt) return 'on solar + battery'
+  if (solar) return (battW(r!) ?? 0) > 50 ? 'on solar · charging battery' : 'on solar'
+  if (batt) return 'on battery'
+  return 'on inverter'
+}
+
 export function gridStatus(live: Live): { cls: 'on' | 'off' | 'unknown'; text: string } {
   const mode = live.grid.mode
   const since = live.grid.since
   const forTxt = since ? ` for ${dur(live.now - since)}` : ''
-  if (mode === 'off_grid') return { cls: 'off', text: `Grid off${forTxt} · on battery` }
+  if (mode === 'off_grid') return { cls: 'off', text: `Grid off${forTxt} · ${offGridSource(live.reading)}` }
   if (mode === 'grid') return { cls: 'on', text: `Grid on${forTxt}` }
   return { cls: 'unknown', text: 'Grid state unknown' }
 }

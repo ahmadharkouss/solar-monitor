@@ -73,7 +73,7 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, warnSo
               ? <TipBox title={`${clock(p.ts)} · projected`} rows={[['Battery', `${p.proj.toFixed(0)}%`, 'var(--batt)'], ['Assumes', 'your usual use and sun']]} />
               : <TipBox title={clock(p.ts)} rows={[
                   ['Battery', p.soc != null ? `${p.soc}%` : '–', 'var(--batt)'],
-                  ['Grid', p.mode === 'off_grid' ? 'off (on battery)' : p.mode === 'grid' ? 'on' : '–'],
+                  ['Grid', p.mode === 'off_grid' ? 'off' : p.mode === 'grid' ? 'on' : '–'],
                   ['Solar', p.pv != null ? watts(p.pv) : '–', 'var(--solar)'],
                 ]} />
           }}
