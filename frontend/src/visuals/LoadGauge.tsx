@@ -1,5 +1,6 @@
 // Half-circle gauge: house load against the inverter's continuous rating.
 // The outer ring marks the zones (green < 70 %, amber < 90 %, red above).
+// With ``tone`` it is a plain gauge in one colour (e.g. solar output against the array size).
 
 const R = 110
 const CX = 140
@@ -21,17 +22,42 @@ function zoneColor(frac: number): string {
   return frac >= 0.9 ? 'var(--crit)' : frac >= 0.7 ? 'var(--warn)' : 'var(--load)'
 }
 
-export function LoadGauge({ w, max, label }: { w: number | null; max: number; label?: string }) {
+export function LoadGauge({ w, max, label, tone, mark, caption }: {
+  w: number | null
+  max: number
+  label?: string
+  /** single colour, no warning zones */
+  tone?: string
+  /** a small marker on the outer ring, e.g. today's peak */
+  mark?: { w: number; label: string } | null
+  /** text under the number (default: "N% of max W") */
+  caption?: string
+}) {
   const frac = w == null ? 0 : Math.max(0, Math.min(1, w / max))
   const [tx, ty] = point(frac)
-  const color = zoneColor(frac)
+  const color = tone ?? zoneColor(frac)
+  const mf = mark ? Math.max(0, Math.min(1, mark.w / max)) : null
   return (
     <svg role="img" aria-label={label ?? `House load ${w ?? 'unknown'} W of ${max} W`} viewBox="0 -16 280 186"
       style={{ width: '100%', maxWidth: 380, display: 'block', margin: '0 auto' }}>
       {/* zones */}
-      <path d={arc(0, 0.7, R + 18)} fill="none" stroke="var(--load)" strokeWidth={4} />
-      <path d={arc(0.705, 0.9, R + 18)} fill="none" stroke="var(--warn)" strokeWidth={4} />
-      <path d={arc(0.905, 1, R + 18)} fill="none" stroke="var(--crit)" strokeWidth={4} />
+      {tone ? <path d={arc(0, 1, R + 18)} fill="none" stroke="var(--line)" strokeWidth={4} /> : (
+        <>
+          <path d={arc(0, 0.7, R + 18)} fill="none" stroke="var(--load)" strokeWidth={4} />
+          <path d={arc(0.705, 0.9, R + 18)} fill="none" stroke="var(--warn)" strokeWidth={4} />
+          <path d={arc(0.905, 1, R + 18)} fill="none" stroke="var(--crit)" strokeWidth={4} />
+        </>
+      )}
+      {mf != null && (() => {
+        const [x0, y0] = point(mf, R + 12)
+        const [x1, y1] = point(mf, R + 24)
+        return (
+          <g>
+            <title>{mark!.label}</title>
+            <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={color} strokeWidth={3} strokeLinecap="round" />
+          </g>
+        )
+      })()}
       {/* track + value */}
       <path d={arc(0, 1, R)} fill="none" stroke="var(--panel-2)" strokeWidth={26} strokeLinecap="round" />
       <path className="sweep" d={arc(0, 1, R)} fill="none" stroke={color} strokeWidth={26} strokeLinecap="round"
@@ -52,7 +78,7 @@ export function LoadGauge({ w, max, label }: { w: number | null; max: number; la
         <tspan fontSize={18} fill="var(--muted)" dx={4}>W</tspan>
       </text>
       <text x={CX} y={CY + 18} textAnchor="middle" fontSize={13} fill="var(--muted)">
-        {w == null ? 'not measured' : `${Math.round(frac * 100)}% of ${max.toLocaleString('en-US')} W`}
+        {w == null ? 'not measured' : caption ?? `${Math.round(frac * 100)}% of ${max.toLocaleString('en-US')} W`}
       </text>
     </svg>
   )

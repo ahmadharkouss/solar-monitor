@@ -4,6 +4,7 @@ import { FULL_SOC, SolarChart } from '../charts/SolarChart'
 import { PageHead } from '../components/PageHead'
 import { KV, LegendItems, Panel, Stat } from '../components/ui'
 import { IDLE_W, battW } from '../lib/derive'
+import { LoadGauge } from '../visuals/LoadGauge'
 import { clock, dur, shortDay, watts } from '../lib/format'
 import type { PageCtx } from './context'
 
@@ -15,6 +16,7 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
     ? (heldBack ? 'Held back: battery full' : 'Producing')
     : lastOut && live.now - lastOut.ts < 3600 ? 'Little or no sun' : 'Idle, sun is down'
   const arr = config.pv.est_array_w
+  const gMax = arr ?? config.pv.panel_count * (config.pv.est_panel_w ?? 400) // gauge scale
   const week = (days ?? []).slice(-7)
   // Leftover voltage with no power (dusk, night) is meaningless, so show 0 then.
   const panelV = pv > IDLE_W && r.pv_v != null ? Math.round(r.pv_v) : 0
@@ -24,6 +26,11 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
       <PageHead title="Solar" live={live} />
       <div className="row">
         <Panel className="wide" title="Production" sub={clock(r.ts)}>
+          <LoadGauge w={pv} max={gMax} tone="var(--solar)" label={`Solar ${Math.round(pv)} W of about ${gMax} W`}
+            mark={day?.pv_peak_w ? { w: day.pv_peak_w, label: `Peak today ${watts(day.pv_peak_w)}` } : null} />
+          <p className="note" style={{ textAlign: 'center', marginTop: -4 }}>
+            {status}. Scale: the panels' rated size ({config.pv.panel_count} × ~{config.pv.est_panel_w} W). The tick on the outer ring is today's peak.
+          </p>
           <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}>
             <Stat label="Now" value={watts(pv)} sub={status} />
             <Stat label="Today" value={r.pv_day_kwh != null ? `${r.pv_day_kwh.toFixed(2)} kWh` : '–'}
