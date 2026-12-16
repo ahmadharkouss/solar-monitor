@@ -3,7 +3,7 @@ import { DayBars } from '../charts/DayBars'
 import { GridDayBar } from '../components/GridDayBar'
 import { ChevronLeft, ChevronRight } from '../components/Icons'
 import { PageHead } from '../components/PageHead'
-import { KV, Panel, Stat } from '../components/ui'
+import { KV, Panel, Segmented, Stat } from '../components/ui'
 import { useDaySummary } from '../hooks/useDaySummary'
 import { supplyOf } from '../lib/derive'
 import { clock, dayLabel, dur, hmShort, kwh, shortDay } from '../lib/format'
@@ -17,6 +17,7 @@ function shiftDate(date: string, days: number): string {
 
 export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) {
   const [date, setDate] = useState(today)
+  const [hoursView, setHoursView] = useState<'with' | 'without'>('with')
   const isToday = date === today
   const { day: picked } = useDaySummary(date, isToday ? r.ts : 'past')
   const shown = isToday ? day : picked
@@ -92,16 +93,27 @@ export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) 
         {shown && !isToday && <GridDayBar intervals={shown.intervals} dayStart={shown.intervals[0]?.start ?? dayStart} now={isToday ? live.now : undefined} />}
       </Panel>
 
-      <Panel title="Hours without grid" sub="last 7 days">
-        <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`} total="Without grid"
-          rows={week.map((d) => ({
-            label: shortDay(d.date), off: d.off_grid_s / 3600, motor: (d.motor_s ?? 0) / 3600,
-            empty: d.samples === 0 ? 'No data yet' : d.off_grid_s + (d.motor_s ?? 0) === 0 ? 'No cuts' : undefined,
-          }))}
-          series={[
-            { key: 'off', label: 'On solar / battery', color: 'var(--off)' },
-            { key: 'motor', label: 'On the motor', color: 'var(--motor)' },
-          ]} />
+      <Panel title={hoursView === 'with' ? 'Hours with grid' : 'Hours without grid'} sub="last 7 days"
+        action={<Segmented label="Show hours" value={hoursView} onChange={setHoursView}
+          options={[['with', 'With grid'], ['without', 'Without grid']]} />}>
+        {hoursView === 'with' ? (
+          <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`}
+            rows={week.map((d) => ({
+              label: shortDay(d.date), grid: d.grid_on_s / 3600,
+              empty: d.samples === 0 ? 'No data yet' : d.grid_on_s === 0 ? 'No grid' : undefined,
+            }))}
+            series={[{ key: 'grid', label: 'Grid on', color: 'var(--on)' }]} />
+        ) : (
+          <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`} total="Without grid"
+            rows={week.map((d) => ({
+              label: shortDay(d.date), off: d.off_grid_s / 3600, motor: (d.motor_s ?? 0) / 3600,
+              empty: d.samples === 0 ? 'No data yet' : d.off_grid_s + (d.motor_s ?? 0) === 0 ? 'No cuts' : undefined,
+            }))}
+            series={[
+              { key: 'off', label: 'On solar / battery', color: 'var(--off)' },
+              { key: 'motor', label: 'On the motor', color: 'var(--motor)' },
+            ]} />
+        )}
       </Panel>
     </>
   )
