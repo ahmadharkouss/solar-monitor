@@ -49,12 +49,18 @@ function OutputCard({ raw }: { raw: string }) {
   return (
     <div className="prio-card">
       <div className="prio-head"><span className="prio-title">Powers the house</span><span className="prio-what">output priority</span></div>
+      <div className="prio-order">
+        In practice: <Chip s={src('Solar')} rank={1} /> → <Chip s={GRID} rank={2} /> → <Chip s={src('Bat')} rank={3} />
+      </div>
       <ol className="prio-steps">
         <Step s={GRID} text="The automatic switch keeps the house on the inverter. Solar runs it first; the grid covers the rest." />
         <Step s={MOTOR} text="The house moves to the motor's own line. The inverter powers nothing; it only charges the battery." />
         <Step s={NONE} text="Solar first, then the battery, down to the cut-off." />
       </ol>
-      <div className="prio-raw">Inverter setting: “{raw}” ({order}). In practice solar still comes first while the grid is on.</div>
+      <div className="prio-raw">
+        The inverter calls this setting “{raw}” ({order}). Your readings show solar used first even with the grid on; what the
+        setting really does here is keep the battery out of use while the grid is on.
+      </div>
     </div>
   )
 }

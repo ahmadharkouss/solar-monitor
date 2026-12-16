@@ -296,3 +296,4 @@ a.tile:focus-visible { outline: 2px solid var(--batt-ink); outline-offset: 2px; 
 .prio-text { font-size: 13px; color: var(--text); }
 .prio-together { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .prio-raw { font-size: 11px; color: var(--muted); font-family: var(--mono, ui-monospace, monospace); }
+.prio-order { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }

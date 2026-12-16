@@ -10,11 +10,11 @@ import { WastedInfo } from '../components/WastedInfo'
 import { LegendItems, Note, Panel, Segmented, Stat } from '../components/ui'
 import type { DayLite } from '../api/types'
 import { houseSplit } from '../lib/derive'
-import { dur, kwh, shortDay, w } from '../lib/format'
+import { clock, dur, hmShort, kwh, shortDay, w } from '../lib/format'
 import type { PageCtx } from './context'
 
 type Period = 'today' | 'week' | 'fortnight'
-type Detail = 'solar' | 'battery' | 'house'
+type Detail = 'solar' | 'battery' | 'house' | 'motor'
 
 const PERIOD_DAYS: Record<Period, number> = { today: 1, week: 7, fortnight: 14 }
 const fmtKwh = (v: number) => `${v.toFixed(2)} kWh`
@@ -44,7 +44,7 @@ function totalsOf(ds: DayLite[], capacityKwh: number): FlowTotals {
   }
 }
 
-export function Energy({ live, reading, history, today, days, dayStart }: PageCtx) {
+export function Energy({ live, reading, history, today, day, days, dayStart }: PageCtx) {
   const [period, setPeriod] = useState<Period>('today')
   const [detail, setDetail] = useState<Detail>('solar')
   const all = (days ?? []).filter((d) => d.samples > 0)
@@ -56,6 +56,8 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
   const acIn = t.gridToBattery + t.gridToHouse + t.motorToBattery + t.motorToHouse
   const inverterS = sum(chosen, (d) => d.off_grid_s + d.grid_on_s)
   const motorS = sum(chosen, (d) => d.motor_s ?? 0)
+  const motorRuns = sum(chosen, (d) => d.motor_runs ?? 0)
+  const todayMotor = (day?.intervals ?? []).filter((iv) => iv.state === 'motor').reverse()
   const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
   const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
   const storeLoss = Math.max(0, charged + Math.max(0, -t.battChange) - t.discharged - Math.max(0, t.battChange))
@@ -73,6 +75,10 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
         action={<Segmented label="Period" value={period} onChange={setPeriod}
           options={[['today', 'Today'], ['week', '7 days'], ['fortnight', '14 days']]} />}>
         <EnergyFlow totals={t} />
+        {motorS === 0 && <p className="note" style={{ marginTop: -4 }}>
+          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: 'var(--motor)', marginRight: 6 }} />
+          Motor: not run {label}, so it isn't in the flow. See the Motor tab below.
+        </p>}
         <div className="stats">
           <Stat label="Solar made" value={kwh(t.solarMade)} sub={t.solarWasted > 0 ? `+ ≈ ${kwh(t.solarWasted)} wasted` : undefined} />
           <Stat label="From grid / motor" value={kwh(acIn)} sub={`grid ${kwh(t.gridToBattery + t.gridToHouse)} · motor ${kwh(t.motorToBattery + t.motorToHouse)}`} />
@@ -89,7 +95,7 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
 
       <Panel title="Details" sub={label}
         action={<Segmented label="Detail" value={detail} onChange={setDetail}
-          options={[['solar', 'Solar'], ['battery', 'Battery'], ['house', 'House']]} />}>
+          options={[['solar', 'Solar'], ['battery', 'Battery'], ['house', 'House'], ['motor', 'Motor']]} />}>
         {detail === 'solar' && (
           <div className="stack fade-in" key="solar">
             <div className="stats">
@@ -217,6 +223,64 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
               </table>
             </div>
             <Note>What runs through the inverter. While the motor runs, the house is on the motor's own line and isn't measured.</Note>
+          </div>
+        )}
+
+        {detail === 'motor' && (
+          <div className="stack fade-in" key="motor">
+            <div className="stats">
+              <Stat label="Motor on" value={dur(motorS)} sub={`${motorRuns} run${motorRuns === 1 ? '' : 's'}`} />
+              <Stat label="Charged the battery" value={kwh(t.motorToBattery)} sub={`${pct(t.motorToBattery, charged)} of all charging`} />
+              <Stat label="Average charging" value={motorS > 0 ? w((t.motorToBattery * 3.6e6) / motorS) : '–'} sub="while the motor ran" />
+              <Stat label="House on the motor" value="not measured" sub="the house is on the motor's own line" />
+            </div>
+            {todayMotor.length > 0 && (
+              <div className="table-wrap">
+                <table className="t">
+                  <thead><tr><th>Today's runs</th><th>Duration</th><th>Battery</th></tr></thead>
+                  <tbody>
+                    {todayMotor.map((iv) => (
+                      <tr key={iv.start}>
+                        <td>{clock(iv.start)} – {clock(iv.end)}</td>
+                        <td>{dur(iv.duration_s)}</td>
+                        <td>{iv.soc_start ?? '–'}% → {iv.soc_end ?? '–'}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <span className="lbl">Per day, last 14 days</span>
+            <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`}
+              rows={fortnight.map((d) => ({
+                label: dayLabel(d), hours: (d.motor_s ?? 0) / 3600,
+                empty: empty(d) ?? (!d.motor_s ? 'Motor not run' : undefined),
+              }))}
+              series={[{ key: 'hours', label: 'Motor on', color: 'var(--motor)' }]} />
+            <div className="table-wrap">
+              <table className="t">
+                <thead><tr><th>Day</th><th className="r">Motor on</th><th className="r">Runs</th><th className="r">Into the battery</th></tr></thead>
+                <tbody>
+                  {[...fortnight].reverse().slice(0, 7).map((d) => (
+                    <tr key={d.date}>
+                      <td>{shortDay(d.date)}{d.date === today && ' (today)'}</td>
+                      {d.samples === 0 ? <td className="r muted" colSpan={3}>no data</td> : !d.motor_s ? <td className="r muted" colSpan={3}>not run</td> : (
+                        <>
+                          <td className="r">{dur(d.motor_s)}</td>
+                          <td className="r">{d.motor_runs ?? 0}</td>
+                          <td className="r">{kwh(d.energy.charged_from_motor_kwh ?? 0)}</td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Note>
+              The motor is told apart from the grid by its frequency: it runs fast (about 51.5–52.8 Hz, the grid about 49.3 Hz).
+              While it runs, the house moves to the motor's own line and the inverter only charges the battery, so the panels
+              are held back once the battery is full.
+            </Note>
           </div>
         )}
       </Panel>
