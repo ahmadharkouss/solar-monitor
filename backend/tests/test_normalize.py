@@ -27,3 +27,12 @@ def test_history_rows_and_missing_values():
 
 def test_no_timestamp_is_skipped():
     assert normalize_titled({}, tz=TZ, grid_on_min_v=170) is None
+
+
+def test_inverter_settings(last_data_body):
+    from solar_monitor.sources.dess.normalize import settings_from_titled
+
+    s = settings_from_titled(flat_to_titled(last_data_body["dat"]))
+    assert s["Output Source Priority"] == "Utility Solar Bat"
+    assert s["Charger Source Priority"] == "Solar + Utility"
+    assert s["Max AC Charging Current"] == "60.0 A"

@@ -32,3 +32,12 @@ def test_endpoints(settings, tmp_path):
         cfg = c.get("/api/config").json()
         assert cfg["battery"]["capacity_kwh"] == 9.5 and cfg["inverter"]["rated_w"] == 5600
         assert c.get("/api/status").json()["poller_running"] is False
+
+
+def test_config_includes_stored_inverter_settings(settings, tmp_path):
+    storage = SQLiteStorage(tmp_path / "t.db")
+    storage.put_meta("inverter_settings", {"Output Source Priority": "Utility Solar Bat"}, 100)
+    app = create_app(replace(settings, api=replace(settings.api, static_dir=tmp_path / "none")),
+                     storage=storage, start_poller=False)
+    body = TestClient(app).get("/api/config").json()
+    assert body["inverter_settings"] == {"values": {"Output Source Priority": "Utility Solar Bat"}, "ts": 100}

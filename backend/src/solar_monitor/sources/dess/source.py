@@ -10,7 +10,7 @@ from ...config import Settings
 from ...domain.models import Reading
 from ..base import RateLimited, SourceError, Unreachable
 from .client import ERR_NO_RECORD, DessClient, DessError, Device, NetworkError, RateLimitError
-from .normalize import flat_to_titled, history_rows_to_titled, normalize_titled
+from .normalize import flat_to_titled, history_rows_to_titled, normalize_titled, settings_from_titled
 
 MAX_HISTORY_PAGES = 20  # a day at 5-min cadence is ~288 rows
 
@@ -48,6 +48,7 @@ class DessCloudSource:
         self.settings = settings
         self.client = client or client_from_settings(settings)
         self._device: Device | None = None
+        self.last_settings: dict[str, str] = {}
 
     @property
     def device(self) -> Device:
@@ -75,7 +76,9 @@ class DessCloudSource:
 
     def fetch_latest(self) -> Reading | None:
         body = self._call(self.client.get_last_data_flat, self.device)
-        return self._normalize(flat_to_titled(body.get("dat")), int(time.time()))
+        titled = flat_to_titled(body.get("dat"))
+        self.last_settings = settings_from_titled(titled) or self.last_settings
+        return self._normalize(titled, int(time.time()))
 
     def fetch_day(self, day: date) -> list[Reading]:
         out: list[Reading] = []

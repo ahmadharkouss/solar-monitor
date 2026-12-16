@@ -192,4 +192,10 @@ class DashboardService:
                 "typical_v": s.pv_typical_v,
             },
             "grid_on_min_v": s.grid_on_min_v,
+            "inverter_settings": self._inverter_settings(),
         }
+
+    def _inverter_settings(self) -> dict[str, Any] | None:
+        """Latest settings the inverter reported to the cloud (read-only)."""
+        got = self.storage.get_meta("inverter_settings")
+        return None if got is None else {"values": got[0], "ts": got[1]}

@@ -84,3 +84,29 @@ def history_rows_to_titled(dat: dict[str, Any]) -> list[dict[str, Any]]:
     """queryDeviceDataOneDayPaging ``dat``: a title list plus rows of positional fields."""
     titles = [t.get("title") for t in dat.get("title", [])]
     return [dict(zip(titles, row.get("field", []))) for row in dat.get("row", [])]
+
+
+# Inverter settings that come with every last-data reply. Shown read-only;
+# the app never changes them.
+SETTING_UNITS: dict[str, str | None] = {
+    "Output Source Priority": None,
+    "Charger Source Priority": None,
+    "AC Input Range": None,
+    "Max AC Charging Current": "A",
+    "Max Charging Current": "A",
+    "Battery Type": None,
+    "Battery Bulk Voltage": "V",
+    "Battery Float Voltage": "V",
+    "Battery Re-Charge Voltage": "V",
+    "Battery Re-Discharge Voltage": "V",
+}
+
+
+def settings_from_titled(values: dict[str, Any]) -> dict[str, str]:
+    """{title: "value unit"} for the known inverter settings that are present."""
+    out: dict[str, str] = {}
+    for title, unit in SETTING_UNITS.items():
+        v = _str(values.get(title))
+        if v is not None:
+            out[title] = f"{v} {unit}" if unit else v
+    return out

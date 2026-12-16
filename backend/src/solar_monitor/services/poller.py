@@ -70,6 +70,9 @@ class Poller:
             log.warning("Source returned no reading")
             return
         added = self.storage.write([r])
+        settings = getattr(self.source, "last_settings", None)
+        if settings:
+            self.storage.put_meta("inverter_settings", settings, r.ts)
         log.info("%s soc=%s%% load=%sW pv=%sW batt=%sW grid=%sV mode=%s%s",
                  datetime.fromtimestamp(r.ts, self.tz).strftime("%H:%M:%S"), r.batt_soc, r.load_w,
                  r.pv_w, r.batt_w, r.grid_v, r.mode, "" if added else " (already stored)")
