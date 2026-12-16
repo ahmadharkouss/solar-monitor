@@ -1,6 +1,6 @@
 import { PageHead } from '../components/PageHead'
 import { KV, Note, Panel } from '../components/ui'
-import { ago, clock } from '../lib/format'
+import { ago, clock, dayLabel } from '../lib/format'
 import type { PageCtx } from './context'
 
 // The inverter calls the grid "Utility"; here the grid or the generator (motor).
@@ -84,6 +84,8 @@ function ChargeCard({ raw, gridMax }: { raw: string; gridMax?: string }) {
 export function Config({ live, reading: r, config: c }: PageCtx) {
   const yes = c.battery.cutoff_soc_confirmed
   const inv = c.inverter_settings?.values ?? {}
+  const obs = c.observed
+  const mc = obs?.max_charge
   const kwShort = (a: number) => (Number.isFinite(a) ? `${a} A (≈ ${(a * c.battery.nominal_v / 1000).toFixed(1)} kW)` : undefined)
   const kw = (a: number) => (Number.isFinite(a) ? `≈ ${(a * c.battery.nominal_v / 1000).toFixed(1)} kW at ${c.battery.nominal_v} V` : undefined)
   return (
@@ -110,13 +112,15 @@ export function Config({ live, reading: r, config: c }: PageCtx) {
             ['Max output current', r.ac_out_v ? `${(c.inverter.rated_w / r.ac_out_v).toFixed(1)} A` : '–', 'rating ÷ output voltage'],
             ['Solar input (MPPT)', c.inverter.mppt_v_max ? `up to ${c.inverter.mppt_v_max} V` : '–'],
             ['Efficiency in estimates', `${Math.round(c.inverter.efficiency * 100)}%`],
-            ['With the grid on', 'House bypasses the inverter'],
+            [`${SOURCE} on`, obs?.grid_on_load_w != null ? `≈ ${obs.grid_on_load_w} W through the inverter` : '–',
+              obs?.grid_on_loaded_share != null ? `average over ${obs.days} days; something was running in ${Math.round(obs.grid_on_loaded_share * 100)}% of readings` : undefined],
           ]} />
         </Panel>
         <Panel className="third" title="Inverter settings" sub={c.inverter_settings ? `as reported ${clock(c.inverter_settings.ts)}` : undefined}>
           {c.inverter_settings ? <KV rows={[
             [`Max ${SOURCE} charging`, plain(inv['Max AC Charging Current']), kw(amps(inv['Max AC Charging Current']))],
-            ['Max charging, all sources', plain(inv['Max Charging Current']), kw(amps(inv['Max Charging Current']))],
+            ['Fastest charge seen', mc ? `${mc.a} A` : '–',
+              mc ? `${mc.w != null ? `≈ ${(mc.w / 1000).toFixed(1)} kW, ` : ''}${dayLabel(mc.ts)} ${clock(mc.ts)}, ${mc.mode === 'grid' ? `${SOURCE} on` : 'solar only'} · last ${obs?.days} days` : undefined],
             ['AC input range', plain(inv['AC Input Range']), inv['AC Input Range'] === 'Appliance' ? `accepts a wide ${SOURCE} voltage range` : undefined],
             ['Battery type', inv['Battery Type'] === 'Lib' ? 'Lithium (Lib)' : plain(inv['Battery Type'])],
             ['Bulk / float voltage', `${plain(inv['Battery Bulk Voltage'])} / ${plain(inv['Battery Float Voltage'])}`],

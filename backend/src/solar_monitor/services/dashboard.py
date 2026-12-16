@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import statistics
+import time
 from dataclasses import asdict
 from datetime import date, datetime, time as dtime, timedelta
 from typing import Any
@@ -193,6 +194,25 @@ class DashboardService:
             },
             "grid_on_min_v": s.grid_on_min_v,
             "inverter_settings": self._inverter_settings(),
+            "observed": self._observed(),
+        }
+
+    def _observed(self) -> dict[str, Any]:
+        """What the readings show, where the reported settings can't be trusted:
+        the fastest battery charge, and what runs through the inverter while the
+        grid is on (last ``typical_load_days`` days)."""
+        now = int(time.time())
+        rows = self._window(now)
+        charge = max((r for r in rows if r.batt_a is not None and r.batt_a > 0),
+                     key=lambda r: r.batt_a, default=None)
+        grid_loads = [r.load_w for r in rows if r.mode == "grid" and r.load_w is not None]
+        return {
+            "days": self.settings.analytics.typical_load_days,
+            "max_charge": None if charge is None else
+            {"a": charge.batt_a, "w": charge.batt_w, "ts": charge.ts, "mode": charge.mode},
+            "grid_on_load_w": round(statistics.fmean(grid_loads)) if grid_loads else None,
+            "grid_on_loaded_share": round(sum(w > 50 for w in grid_loads) / len(grid_loads), 2)
+            if grid_loads else None,
         }
 
     def _inverter_settings(self) -> dict[str, Any] | None:

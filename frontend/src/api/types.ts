@@ -138,4 +138,11 @@ export interface SystemConfig {
   grid_on_min_v: number
   /** Latest settings the inverter reported to the cloud; read-only. */
   inverter_settings?: { values: Record<string, string>; ts: number } | null
+  /** What the readings show over the last `days` days. */
+  observed?: {
+    days: number
+    max_charge: { a: number; w: number | null; ts: number; mode: string | null } | null
+    grid_on_load_w: number | null
+    grid_on_loaded_share: number | null
+  }
 }

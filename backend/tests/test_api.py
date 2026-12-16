@@ -41,3 +41,16 @@ def test_config_includes_stored_inverter_settings(settings, tmp_path):
                      storage=storage, start_poller=False)
     body = TestClient(app).get("/api/config").json()
     assert body["inverter_settings"] == {"values": {"Output Source Priority": "Utility Solar Bat"}, "ts": 100}
+
+
+def test_config_reports_observed_charging_and_grid_on_load(settings, tmp_path):
+    storage = SQLiteStorage(tmp_path / "t.db")
+    now = int(time.time())
+    rs = [make_reading(now - 900, "grid", load=400), make_reading(now - 600, "grid", load=0)]
+    rs[0].batt_a, rs[0].batt_w = 62.0, 3300.0
+    storage.write(rs)
+    app = create_app(replace(settings, api=replace(settings.api, static_dir=tmp_path / "none")),
+                     storage=storage, start_poller=False)
+    obs = TestClient(app).get("/api/config").json()["observed"]
+    assert obs["max_charge"]["a"] == 62.0 and obs["max_charge"]["w"] == 3300.0
+    assert obs["grid_on_load_w"] == 200 and obs["grid_on_loaded_share"] == 0.5
