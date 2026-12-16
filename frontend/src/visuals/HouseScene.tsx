@@ -68,7 +68,9 @@ export function HouseScene({ reading, ratedW }: { reading: Reading; ratedW: numb
   const lit = soc > 0 ? Math.max(1, Math.round(soc / 20)) : 0
   const pvOn = f.pv > IDLE_W
   const battOn = Math.abs(f.batt) > IDLE_W
-  const houseOn = !f.gridOn && (f.house ?? 0) > IDLE_W
+  const houseOn = f.house != null && f.house > IDLE_W
+  const motor = f.supply === 'motor'
+  const acColor = motor ? 'var(--motor)' : 'var(--on)'
   const sentence = flowSentence(f)
 
   return (
@@ -88,8 +90,8 @@ export function HouseScene({ reading, ratedW }: { reading: Reading; ratedW: numb
 
           <g dangerouslySetInnerHTML={{ __html: STATIC_INNER }} />
 
-          <Cable d={CABLE.grid} active={f.gridOn && f.gridToBattery > IDLE_W} w={f.gridToBattery} color="var(--on)"
-            dashed={!f.gridOn} base={f.gridOn ? 'var(--on)' : 'var(--line-strong)'} />
+          <Cable d={CABLE.grid} active={f.gridOn && f.gridToBattery > IDLE_W} w={f.gridToBattery} color={acColor}
+            dashed={!f.gridOn} base={f.gridOn ? acColor : 'var(--line-strong)'} />
           <Cable d={CABLE.solar} active={pvOn} w={f.pv} color="var(--solar)" />
           <Cable d={CABLE.battery} active={battOn} w={f.batt} color="var(--batt)" reverse={f.batt > 0} />
           <Cable d={CABLE.house} active={houseOn} w={f.house ?? 0} color="var(--load)" />
@@ -100,16 +102,16 @@ export function HouseScene({ reading, ratedW }: { reading: Reading; ratedW: numb
           ))}
           <polygon points={INVERTER_LED} fill="var(--on)" className="blink" />
         </svg>
-        <Card x="24.7%" y="23.7%" led={f.gridOn ? 'var(--on)' : 'var(--off)'} title="Grid"
-          value={f.gridOn ? 'On' : 'Off'} valueColor={f.gridOn ? 'var(--on-ink)' : 'var(--off-ink)'}
+        <Card x="24.7%" y="23.7%" led={f.gridOn ? acColor : 'var(--off)'} title="Grid / Motor"
+          value={motor ? 'Motor on' : f.gridOn ? 'Grid on' : 'Off'} valueColor={motor ? 'var(--motor-ink)' : f.gridOn ? 'var(--on-ink)' : 'var(--off-ink)'}
           sub={reading.grid_v != null ? `${reading.grid_v.toFixed(0)} V` : undefined} />
         <Card x="70.3%" y="26%" led="var(--solar)" title="Solar" value={watts(f.pv)} valueColor="var(--solar-ink)"
           sub={reading.pv_day_kwh != null ? `${reading.pv_day_kwh.toFixed(2)} kWh today` : undefined} />
         <Card x="21.6%" y="74%" led="var(--batt)" title="Battery" value={`${soc}%`} valueColor="var(--batt-ink)"
           sub={f.batt > IDLE_W ? `+${watts(f.batt)} in` : f.batt < -IDLE_W ? `${watts(-f.batt)} out` : 'standby'} />
         <Card x="86.7%" y="74.9%" led="var(--load)" title="House"
-          value={f.gridOn ? 'On grid' : watts(f.house)} valueColor="var(--load-ink)"
-          sub={f.gridOn ? 'not measured' : `${Math.round(((f.house ?? 0) / ratedW) * 100)}% of ${ratedW / 1000} kW`} />
+          value={motor ? 'Motor line' : watts(f.house)} valueColor="var(--load-ink)"
+          sub={motor ? 'not measured' : `${Math.round(((f.house ?? 0) / ratedW) * 100)}% of ${ratedW / 1000} kW`} />
       </div>
       <p className="note">{sentence}</p>
     </>

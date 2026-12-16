@@ -29,7 +29,8 @@ system:
     est_panel_w: 390         # estimate, label not yet checked
     typical_v: 350           # usual array voltage while producing (11 in series); shown as "now / typical"
   mode_detection:
-    grid_on_min_v: 170       # grid voltage above this => grid present
+    grid_on_min_v: 170       # AC input voltage above this => grid or motor present
+    motor_min_hz: 50.8       # AC input at or above this frequency is the generator (motor runs ~51.5-52.8 Hz, the grid ~49.3)
 
 # Inverter clock / "Timestamp" fields are local wall time in this zone.
 timezone: Asia/Beirut

@@ -16,6 +16,7 @@
   --load: #1F8A50;  --load-ink: #176A3D;  --load-soft: #E2F3E7;
   --on: #3AA65C;    --on-ink: #1C6E37;    --on-soft: #E1F3E4;
   --off: #E3A400;   --off-ink: #765300;   --off-soft: #FFF3D0;
+  --motor: #7D6650; --motor-ink: #5A4632; --motor-soft: #F1EBE4;
   --warn: #E3A400;
   --crit: #D2422E;  --crit-ink: #B3261E;  --crit-soft: #FDE6E2;
   --nodata: #E2E8DF;
@@ -48,6 +49,7 @@
     --load: #3FC57E;  --load-ink: #6FDCA0;  --load-soft: #0F2E1D;
     --on: #3FC57E;    --on-ink: #6FDCA0;    --on-soft: #0F2E1D;
     --off: #FFC23D;   --off-ink: #FFD36E;   --off-soft: #382A09;
+    --motor: #C4A27F; --motor-ink: #D9BC9C; --motor-soft: #2E2419;
     --warn: #FFC23D;
     --crit: #FF6B63;  --crit-ink: #FF8A84;  --crit-soft: #3A1514;
     --nodata: #2A332E;
@@ -118,6 +120,7 @@ a { color: var(--batt-ink); }
 }
 .pill.off { background: var(--off-soft); color: var(--off-ink); }
 .pill.on { background: var(--on-soft); color: var(--on-ink); }
+.pill.motor { background: var(--motor-soft); color: var(--motor-ink); }
 .pill.unknown { background: var(--panel-2); color: var(--muted); }
 .pill.crit { background: var(--crit-soft); color: var(--crit-ink); }
 
@@ -181,6 +184,7 @@ a.tile:focus-visible { outline: 2px solid var(--batt-ink); outline-offset: 2px; 
 .segbar { position: relative; height: 26px; border-radius: 4px; background: var(--nodata); border: 1px solid var(--line); overflow: hidden; }
 .segbar .seg { position: absolute; top: 0; bottom: 0; }
 .seg-grid { background: var(--on); }
+.seg-motor { background: var(--motor); }
 .seg-off_grid { background: repeating-linear-gradient(135deg, var(--off) 0 6px, var(--off-soft) 6px 9px); }
 .seg-unknown { background: var(--nodata); }
 .segbar .now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }

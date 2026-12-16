@@ -42,6 +42,7 @@ class SystemSettings:
     inverter_efficiency: float
     panel_count: int
     grid_on_min_v: float
+    motor_min_hz: float | None = None  # AC input at/above this Hz is the generator
     inverter_model: str = ""
     mppt_v_max: float | None = None
     est_panel_w: float | None = None   # estimate until the panel label is checked
@@ -136,6 +137,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
             inverter_efficiency=float(inv.get("efficiency", 0.92)),
             panel_count=int(s.get("pv", {}).get("panel_count", 0)),
             grid_on_min_v=float(s.get("mode_detection", {}).get("grid_on_min_v", 170)),
+            motor_min_hz=_opt_float(s.get("mode_detection", {}).get("motor_min_hz")),
             inverter_model=str(inv.get("model") or ""),
             mppt_v_max=_opt_float(inv.get("mppt_v_max")),
             est_panel_w=_opt_float(s.get("pv", {}).get("est_panel_w")),

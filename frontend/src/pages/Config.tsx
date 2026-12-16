@@ -20,7 +20,6 @@ const SRC: Record<string, Src> = {
   Bat: { name: 'Battery', color: 'var(--batt)', soft: 'var(--batt-soft)' },
 }
 const src = (k: string): Src => SRC[k] ?? { name: k, color: 'var(--muted)', soft: 'var(--panel-2)' }
-const isOn = (s: Src) => (s.name === SOURCE ? 'on' : s.name === 'Solar' ? 'enough sun' : 'charged')
 
 function Chip({ s, rank }: { s: Src; rank?: number }) {
   return (
@@ -40,39 +39,43 @@ function Step({ s, rank, text }: { s: Src; rank?: number; text: string }) {
   )
 }
 
-/** Output priority, e.g. "Utility Solar Bat": who powers the inverter's output, in order. */
+const GRID: Src = { name: 'Grid', color: 'var(--on)', soft: 'var(--on-soft)' }
+const MOTOR: Src = { name: 'Motor', color: 'var(--motor)', soft: 'var(--motor-soft)' }
+const NONE: Src = { name: 'Neither', color: 'var(--off)', soft: 'var(--off-soft)' }
+
+/** Who powers the house in each case: the output priority as it plays out with this wiring. */
 function OutputCard({ raw }: { raw: string }) {
-  const order = raw.split(/\s+/).map(src)
-  const text = (i: number) =>
-    i === 0 ? `First choice: used whenever it is ${isOn(order[0])}.`
-      : i === 1 ? `When ${order[0].name} is not ${isOn(order[0])}.`
-        : `Last: when ${order.slice(0, i).map((o) => o.name).join(' and ')} can't cover it.`
+  const order = raw.split(/\s+/).map(src).map((s) => s.name).join(' → ')
   return (
     <div className="prio-card">
       <div className="prio-head"><span className="prio-title">Powers the house</span><span className="prio-what">output priority</span></div>
-      <ol className="prio-steps">{order.map((s, i) => <Step key={s.name} s={s} rank={i + 1} text={text(i)} />)}</ol>
-      <div className="prio-raw">Inverter setting: “{raw}”</div>
+      <ol className="prio-steps">
+        <Step s={GRID} text="The automatic switch keeps the house on the inverter. Solar runs it first; the grid covers the rest." />
+        <Step s={MOTOR} text="The house moves to the motor's own line. The inverter powers nothing; it only charges the battery." />
+        <Step s={NONE} text="Solar first, then the battery, down to the cut-off." />
+      </ol>
+      <div className="prio-raw">Inverter setting: “{raw}” ({order}). In practice solar still comes first while the grid is on.</div>
     </div>
   )
 }
 
 /** Charger priority, e.g. "Solar + Utility": where the battery's charge comes from. */
 function ChargeCard({ raw, gridMax }: { raw: string; gridMax?: string }) {
-  const solar = src('Solar'), grid = src('Utility')
+  const solar = src('Solar')
   const cap = gridMax ? `, up to ${gridMax}` : ''
-  const steps: [Src, string][] | null =
-    /\+/.test(raw) ? [[solar, 'As much as the panels make.'], [grid, `Tops up the rest${cap}.`]]
-      : /only/i.test(raw) ? [[solar, `Only source: ${grid.name} never charges the battery.`]]
-        : /^solar/i.test(raw) ? [[solar, 'First choice.'], [grid, `Only when there is no solar${cap}.`]]
-          : /^utility/i.test(raw) ? [[grid, `First choice${cap}.`], [solar, `Only when ${grid.name} is off.`]]
-            : null
   const both = /\+/.test(raw)
+  const steps: [Src, string][] | null =
+    both ? [[solar, 'As much as the panels make.'], [GRID, `Tops up the rest${cap}.`], [MOTOR, `Tops up the rest${cap}, the same way.`]]
+      : /only/i.test(raw) ? [[solar, 'Only source: the grid and the motor never charge the battery.']]
+        : /^solar/i.test(raw) ? [[solar, 'First choice.'], [GRID, `Only when there is no solar${cap}.`], [MOTOR, `Only when there is no solar${cap}.`]]
+          : /^utility/i.test(raw) ? [[GRID, `First choice${cap}.`], [MOTOR, `First choice${cap}.`], [solar, 'Only when neither is on.']]
+            : null
   return (
     <div className="prio-card">
       <div className="prio-head"><span className="prio-title">Charges the battery</span><span className="prio-what">charging (input) priority</span></div>
       {steps ? (
         <ol className="prio-steps">
-          {both && <li className="prio-together">both at the same time</li>}
+          {both && <li className="prio-together">solar, plus the grid or the motor when on</li>}
           {steps.map(([s, t], i) => <Step key={s.name} s={s} rank={both ? undefined : i + 1} text={t} />)}
         </ol>
       ) : <div className="prio-text">{plain(raw)}</div>}
@@ -99,8 +102,8 @@ export function Config({ live, reading: r, config: c }: PageCtx) {
             {inv['Charger Source Priority'] && <ChargeCard raw={inv['Charger Source Priority']} gridMax={kwShort(amps(inv['Max AC Charging Current']))} />}
           </div>
           <p className="note">
-            {SOURCE} means the grid or the generator; the inverter calls it “Utility”.
-            In your readings, while {SOURCE} is on and the sun is up, solar still covers most of what runs through the inverter.
+            {SOURCE} means the grid or the generator; the inverter calls them both “Utility”. The app tells them apart by
+            the input frequency: the motor runs fast (above {c.motor_min_hz ?? 50.8} Hz), the grid about 49–50 Hz.
           </p>
         </Panel>
       )}
@@ -112,15 +115,16 @@ export function Config({ live, reading: r, config: c }: PageCtx) {
             ['Max output current', r.ac_out_v ? `${(c.inverter.rated_w / r.ac_out_v).toFixed(1)} A` : '–', 'rating ÷ output voltage'],
             ['Solar input (MPPT)', c.inverter.mppt_v_max ? `up to ${c.inverter.mppt_v_max} V` : '–'],
             ['Efficiency in estimates', `${Math.round(c.inverter.efficiency * 100)}%`],
-            [`${SOURCE} on`, obs?.grid_on_load_w != null ? `≈ ${obs.grid_on_load_w} W through the inverter` : '–',
-              obs?.grid_on_loaded_share != null ? `average over ${obs.days} days; something was running in ${Math.round(obs.grid_on_loaded_share * 100)}% of readings` : undefined],
+            ['Grid on', obs?.grid_on_load_w != null ? `≈ ${obs.grid_on_load_w} W through the inverter` : '–',
+              `automatic switch keeps the house on the inverter${obs?.grid_on_load_w != null ? `; average over ${obs.days} days` : ''}`],
+            ['Motor on', 'House on the motor line', 'the inverter only charges the battery'],
           ]} />
         </Panel>
         <Panel className="third" title="Inverter settings" sub={c.inverter_settings ? `as reported ${clock(c.inverter_settings.ts)}` : undefined}>
           {c.inverter_settings ? <KV rows={[
             [`Max ${SOURCE} charging`, plain(inv['Max AC Charging Current']), kw(amps(inv['Max AC Charging Current']))],
             ['Fastest charge seen', mc ? `${mc.a} A` : '–',
-              mc ? `${mc.w != null ? `≈ ${(mc.w / 1000).toFixed(1)} kW, ` : ''}${dayLabel(mc.ts)} ${clock(mc.ts)}, ${mc.mode === 'grid' ? `${SOURCE} on` : 'solar only'} · last ${obs?.days} days` : undefined],
+              mc ? `${mc.w != null ? `≈ ${(mc.w / 1000).toFixed(1)} kW, ` : ''}${dayLabel(mc.ts)} ${clock(mc.ts)}, ${mc.supply === 'motor' ? 'motor on' : mc.supply === 'grid' ? 'grid on' : 'solar only'} · last ${obs?.days} days` : undefined],
             ['AC input range', plain(inv['AC Input Range']), inv['AC Input Range'] === 'Appliance' ? `accepts a wide ${SOURCE} voltage range` : undefined],
             ['Battery type', inv['Battery Type'] === 'Lib' ? 'Lithium (Lib)' : plain(inv['Battery Type'])],
             ['Bulk / float voltage', `${plain(inv['Battery Bulk Voltage'])} / ${plain(inv['Battery Float Voltage'])}`],
@@ -146,7 +150,8 @@ export function Config({ live, reading: r, config: c }: PageCtx) {
             ['Cloud polling', `every ${Math.round(c.poll_interval_s / 60)} min`],
             ['Page refresh', 'every 60 s'],
             ['Last reading', clock(r.ts), ago(live.age_s)],
-            ['Grid counted as on above', `${c.grid_on_min_v} V`],
+            ['Grid / motor present above', `${c.grid_on_min_v} V`],
+            ['Counted as the motor', c.motor_min_hz ? `${c.motor_min_hz} Hz and up` : 'not set', 'input frequency'],
           ]} />
         </Panel>
       </div>

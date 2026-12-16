@@ -1,6 +1,6 @@
 import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Reading } from '../api/types'
-import { battW } from '../lib/derive'
+import { battW, supplyLabel, supplyOf } from '../lib/derive'
 import { clock, w } from '../lib/format'
 import { TipBox } from './ChartParts'
 import { axisProps, bandsWhere, hourTicks, wattTick, withGaps } from './chartUtils'
@@ -13,7 +13,7 @@ export const FULL_SOC = 98
 export function SolarChart({ history, from, to, height = 240 }: { history: Reading[]; from: number; to: number; height?: number }) {
   const rs = history.filter((r) => r.ts >= from && r.ts <= to)
   const data = withGaps<Row>(
-    rs.map((r) => ({ ts: r.ts, pv: r.pv_w, soc: r.batt_soc, mode: r.mode })),
+    rs.map((r) => ({ ts: r.ts, pv: r.pv_w, soc: r.batt_soc, mode: supplyLabel(supplyOf(r)) })),
     (ts) => ({ ts, pv: null, soc: null, mode: null }),
   )
   // same rule as the backend's wasted-solar estimate: battery full and not taking charge
@@ -35,7 +35,7 @@ export function SolarChart({ history, from, to, height = 240 }: { history: Readi
             return <TipBox title={clock(p.ts)} rows={[
               ['Solar', w(p.pv), 'var(--solar)'],
               ['Battery', p.soc != null ? `${p.soc}%` : '–'],
-              ['Grid', p.mode === 'grid' ? 'on' : p.mode === 'off_grid' ? 'off' : '–'],
+              ['Supply', p.mode ?? '–'],
             ]} />
           }}
         />

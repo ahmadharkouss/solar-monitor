@@ -1,3 +1,4 @@
+import { supplyLabel, supplyOf } from '../lib/derive'
 import {
   CartesianGrid,
   Line,
@@ -30,7 +31,7 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, warnSo
   height?: number
 }) {
   const hist: SocRow[] = withGaps<SocRow>(
-    history.filter((r) => r.batt_soc != null).map((r) => ({ ts: r.ts, soc: r.batt_soc, proj: null, mode: r.mode, pv: r.pv_w })),
+    history.filter((r) => r.batt_soc != null).map((r) => ({ ts: r.ts, soc: r.batt_soc, proj: null, mode: supplyLabel(supplyOf(r)), pv: r.pv_w })),
     (ts) => ({ ts, soc: null, proj: null, mode: null }),
   )
   const last = hist.length ? hist[hist.length - 1] : null
@@ -73,7 +74,7 @@ export function BatteryChart({ history, projection, now, from, cutoffSoc, warnSo
               ? <TipBox title={`${clock(p.ts)} · projected`} rows={[['Battery', `${p.proj.toFixed(0)}%`, 'var(--batt)'], ['Assumes', 'your usual use and sun']]} />
               : <TipBox title={clock(p.ts)} rows={[
                   ['Battery', p.soc != null ? `${p.soc}%` : '–', 'var(--batt)'],
-                  ['Grid', p.mode === 'off_grid' ? 'off' : p.mode === 'grid' ? 'on' : '–'],
+                  ['Supply', p.mode ?? '–'],
                   ['Solar', p.pv != null ? watts(p.pv) : '–', 'var(--solar)'],
                 ]} />
           }}

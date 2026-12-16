@@ -2,8 +2,8 @@ from solar_monitor.domain.energy import energy_totals, spans
 from solar_monitor.domain.models import Reading
 
 
-def r(ts, mode, load=0.0, batt_w=0.0, pv=0.0):
-    return Reading(ts=ts, source="t", mode=mode, load_w=load, batt_w=batt_w, pv_w=pv)
+def r(ts, mode, load=0.0, batt_w=0.0, pv=0.0, hz=None):
+    return Reading(ts=ts, source="t", mode=mode, load_w=load, batt_w=batt_w, pv_w=pv, grid_hz=hz)
 
 
 def test_spans_cap_gaps_and_window():
@@ -53,3 +53,21 @@ def test_wasted_solar_estimate():
     kwh, held_s = wasted_solar(held, day, day + 86400, 1200, profile, tz)
     assert held_s == 1800
     assert round(kwh, 2) == 0.95  # (2000 - 100) W x 0.5 h
+
+
+def test_grid_on_house_runs_on_solar_first():
+    # 1 h on grid, house on the inverter: 900 W load, 1000 W solar, battery full.
+    rs = [r(i * 300, "grid", load=900, batt_w=0, pv=1000, hz=49.3) for i in range(12)]
+    t = energy_totals(rs, 0, 3600, 1200, motor_min_hz=50.8)
+    assert round(t.house_ac_kwh, 2) == 0.9 and round(t.house_ac_from_solar_kwh, 2) == 0.9
+    assert t.house_from_grid_kwh == 0 and t.house_kwh == 0  # house_kwh stays "during cuts"
+    # Weak sun: the grid covers the rest of the house; solar gives nothing to the battery.
+    weak = energy_totals([r(0, "grid", load=900, batt_w=500, pv=300, hz=49.3)], 0, 300, 1200, 50.8)
+    assert round(weak.house_from_grid_kwh * 12, 2) == 0.6
+    assert round(weak.charged_from_grid_kwh * 12, 2) == 0.5 and weak.charged_from_solar_kwh == 0
+
+
+def test_motor_charging_is_counted_apart_from_the_grid():
+    rs = [r(i * 300, "grid", load=0, batt_w=3200, pv=0, hz=51.6) for i in range(12)]
+    t = energy_totals(rs, 0, 3600, 1200, motor_min_hz=50.8)
+    assert round(t.charged_from_motor_kwh, 2) == 3.2 and t.charged_from_grid_kwh == 0

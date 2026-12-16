@@ -11,7 +11,8 @@ from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Literal
 
 Mode = Literal["grid", "off_grid"]
-IntervalState = Literal["grid", "off_grid", "unknown"]
+IntervalState = Literal["grid", "motor", "off_grid", "unknown"]
+Supply = Literal["grid", "motor", "off"]
 
 
 @dataclass

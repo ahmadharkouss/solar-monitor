@@ -1,5 +1,5 @@
 // Sankey of where energy came from and where it went over a period:
-// solar and grid on the left, the battery in the middle, the house and losses on the right.
+// solar, grid and motor on the left, the battery in the middle, the house and losses on the right.
 // Wasted solar was never made, so it is not a flow: it is a dashed stub off the top of the solar bar.
 // Losses branch off where they happen (solar, battery) as short grey stubs that fade out, so they cross nothing.
 // The Losses node stays in the layout (it sits last, so losses take each source's bottom slot) but is not drawn.
@@ -14,6 +14,9 @@ export interface FlowTotals {
   solarToHouse: number
   solarToBattery: number
   gridToBattery: number
+  gridToHouse: number
+  motorToBattery: number
+  motorToHouse: number
   batteryToHouse: number
   discharged: number
   /** change in stored energy from the battery %, kWh: + it ended fuller, − emptier */
@@ -29,9 +32,10 @@ const LOSS_LEN = 90 // px a loss stub runs before it fades out
 const N: Record<string, Node> = {
   solar: { name: 'Solar', color: 'var(--solar)', side: 'l' },
   grid: { name: 'Grid', color: 'var(--on)', side: 'l' },
+  motor: { name: 'Motor', color: 'var(--motor)', side: 'l', hint: 'The generator. While it runs, the house is on its own line, so only its battery charging shows here' },
   stored: { name: 'Stored charge', color: 'var(--batt)', side: 'l', ghost: true, hint: 'Used from what was already in the battery (its % went down)' },
   battery: { name: 'Battery', color: 'var(--batt)', side: 'm' },
-  house: { name: 'House (during cuts)', color: 'var(--load)', side: 'r' },
+  house: { name: 'House', color: 'var(--load)', side: 'r', hint: 'What ran through the inverter: the house during cuts and while the grid is on' },
   kept: { name: 'Kept in battery', color: 'var(--batt)', side: 'r', ghost: true, hint: 'What the battery gained, from its % going up' },
   losses: { name: 'Losses', color: 'var(--line-strong)', side: 'r', hint: 'Heat and the inverter running itself, plus some reading error' },
 }
@@ -39,7 +43,7 @@ const N: Record<string, Node> = {
 /** Flow links from totals; zero links (and nodes left without links) are dropped. */
 function flowData(t: FlowTotals) {
   const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
-  const battIn = t.solarToBattery + t.gridToBattery
+  const battIn = t.solarToBattery + t.gridToBattery + t.motorToBattery
   const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
   const kept = Math.max(0, t.battChange)
   const stored = Math.max(0, -t.battChange)
@@ -47,7 +51,10 @@ function flowData(t: FlowTotals) {
   const raw: [string, string, number][] = [
     ['solar', 'house', t.solarToHouse],
     ['solar', 'battery', t.solarToBattery],
+    ['grid', 'house', t.gridToHouse],
     ['grid', 'battery', t.gridToBattery],
+    ['motor', 'house', t.motorToHouse],
+    ['motor', 'battery', t.motorToBattery],
     ['stored', 'battery', stored],
     ['battery', 'house', t.batteryToHouse],
     ['battery', 'kept', kept],

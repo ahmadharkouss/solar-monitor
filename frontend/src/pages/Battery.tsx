@@ -63,7 +63,7 @@ export function Battery({ live, reading: r, history, config, dayStart }: PageCtx
       <Panel title="How long it lasts" sub="the same battery at different loads">
         <div className="stats">
           <RuntimeCard title="Load right now" r={offGrid ? rt.at_current_load : null} now={live.now}
-            note="grid on: house load not measured" hint="One 5-minute reading: jumps when appliances switch." />
+            note="grid or motor on: the battery isn't running the house" hint="One 5-minute reading: jumps when appliances switch." />
           <RuntimeCard title="Last hour" r={rt.at_recent_load} now={live.now} highlight={offGrid}
             note="no off-grid readings in the last hour" hint="Average of the last hour's off-grid readings." />
           <RuntimeCard title="Usual" r={rt.at_typical_load} now={live.now}

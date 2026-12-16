@@ -4,7 +4,7 @@ import { BatteryIcon, BoltIcon, SunIcon, TowerIcon, TowerOffIcon } from '../comp
 import { PageHead } from '../components/PageHead'
 import { RuntimeHero } from '../components/RuntimeHero'
 import { LegendItems, Meter, Panel } from '../components/ui'
-import { acCurrent, battState, battW, gridEvents } from '../lib/derive'
+import { acCurrent, battState, battW, gridEvents, supplyOf } from '../lib/derive'
 import { clock, dur, untilLabel, watts } from '../lib/format'
 import { HouseScene } from '../visuals/HouseScene'
 import type { PageCtx } from './context'
@@ -31,7 +31,7 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
       <div className="row">
         <a className="tile quarter" href="#/load">
           <div className="tile-head"><span className="lbl">House load</span><span style={{ color: 'var(--load)', display: 'flex' }}><BoltIcon /></span></div>
-          {offGrid ? (
+          {supplyOf(r) !== 'motor' ? (
             <>
               <div className="big">{((r.load_w ?? 0) / 1000).toFixed(2)}<span className="unit">kW</span></div>
               <Meter pct={((r.load_w ?? 0) / rated) * 100} color="var(--load)" />
@@ -39,8 +39,8 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
             </>
           ) : (
             <>
-              <div className="big" style={{ fontSize: 22 }}>On grid</div>
-              <div className="small muted">House runs on the grid line; measured only during cuts</div>
+              <div className="big" style={{ fontSize: 22 }}>Motor on</div>
+              <div className="small muted">House runs on the motor line; not measured until the motor stops</div>
             </>
           )}
         </a>
@@ -58,8 +58,8 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
         </a>
         <a className="tile quarter" href="#/grid">
           <div className="tile-head"><span className="lbl">Grid</span>
-            <span style={{ color: offGrid ? 'var(--off)' : 'var(--on)', display: 'flex' }}>{offGrid ? <TowerOffIcon /> : <TowerIcon />}</span></div>
-          <div className="big">{offGrid ? 'Off' : r.mode === 'grid' ? 'On' : '–'}</div>
+            <span style={{ color: offGrid ? 'var(--off)' : supplyOf(r) === 'motor' ? 'var(--motor)' : 'var(--on)', display: 'flex' }}>{offGrid ? <TowerOffIcon /> : <TowerIcon />}</span></div>
+          <div className="big">{offGrid ? 'Off' : supplyOf(r) === 'motor' ? 'Motor' : r.mode === 'grid' ? 'On' : '–'}</div>
           <div className="small muted mono">
             {live.grid.since ? `Since ${clock(live.grid.since)}` : ''}{day ? ` · ${day.outages} cut${day.outages === 1 ? '' : 's'} today` : ''}
           </div>
@@ -67,7 +67,7 @@ export function Overview({ live, reading: r, history, day, config, dayStart }: P
       </div>
 
       <div className="row">
-        <Panel className="wide" title="Today" sub={day ? `Grid off ${dur(day.off_grid_s)} · ${day.outages} cut${day.outages === 1 ? '' : 's'}` : undefined}>
+        <Panel className="wide" title="Today" sub={day ? `Grid off ${dur(day.off_grid_s + (day.motor_s ?? 0))}${day.motor_s ? ` (motor ${dur(day.motor_s)})` : ''} · ${day.outages} cut${day.outages === 1 ? '' : 's'}` : undefined}>
           {day && <GridDayBar intervals={day.intervals} dayStart={dayStart} now={live.now} />}
           <div className="panel-head" style={{ marginTop: 4 }}>
             <span className="lbl">Battery level</span>

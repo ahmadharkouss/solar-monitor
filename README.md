@@ -18,8 +18,8 @@ The dashboard has seven tabs (bookmarkable as `#/battery`, `#/grid`, …):
 | **Load** | Gauge against the inverter's 5.6 kW limit (green / amber / red zones), AC current and voltage, battery-side current, load history for the last hour / today / 7 days (peak, average, energy, readings above 80% of the limit) |
 | **Battery** | Battery graphic (wave while charging, drift while discharging, cut-off line), stored and usable kWh, pack voltage / current / power, the four runtime estimates side by side, battery level today with the projection |
 | **Solar** | Production now / today / peak / last output, today's solar curve with the "grid on and battery full, so panels held back" periods shaded, the last 7 days, panel and inverter limits |
-| **Grid** | Grid status, today's on/off time and bar, an outage log you can page back day by day, hours without grid over 7 days |
-| **Energy** | A flow diagram for today / 7 / 14 days: solar and grid on the left, the battery in the middle, and on the right the house (during cuts), and what stayed in the battery. Losses branch off where they happen as short grey "lost" stubs (solar: inverter running + conversion; battery: charging, and DC → house AC), so they cross no other flow. Wasted solar (an estimate, never made) is a dashed stub off the solar bar. "Kept in battery" / "Stored charge" come from the change in battery % (first to last reading of each day, × capacity); charging losses = charged in − taken out − that change. Below it, Solar / Battery / House tabs with 14 days of daily bars |
+| **Grid** | Grid status (grid, motor or neither, with the AC input's voltage and frequency), today's grid / motor / solar-and-battery time and bar, an outage log you can page back day by day, hours without grid over 7 days (on the motor vs on solar / battery) |
+| **Energy** | A flow diagram for today / 7 / 14 days: solar, grid and motor on the left, the battery in the middle, and on the right the house (everything that ran through the inverter: during cuts and while the grid is on), and what stayed in the battery. Losses branch off where they happen as short grey "lost" stubs (solar: inverter running + conversion; battery: charging, and DC → house AC), so they cross no other flow. Wasted solar (an estimate, never made) is a dashed stub off the solar bar. "Kept in battery" / "Stored charge" come from the change in battery % (first to last reading of each day, × capacity); charging losses = charged in − taken out − that change. Below it, Solar / Battery / House tabs with 14 days of daily bars |
 | **Config** | The system values from `config.yaml`, plus the inverter's own settings as it reports them to the cloud: which source powers the house and which charges the battery, in order (Grid/Motor = grid or generator; read-only) |
 
 Animations respect the system's "reduce motion" setting, and the dashboard follows the system's light or dark mode.
@@ -162,7 +162,8 @@ Planned extensions plug in without touching the API or frontend:
 | `system.battery.cutoff_soc_confirmed` | false | set to `true` once `cutoff_soc` is checked in SmartESS. The dashboard shows "assumed" until then |
 | `system.battery.warn_soc` | 20 | the inverter's low-battery alarm (it beeps here). Drawn as a dashed amber line on the battery charts; leave empty to hide |
 | `system.inverter.efficiency` | 0.92 | DC → AC efficiency for runtime |
-| `system.mode_detection.grid_on_min_v` | 170 | grid voltage above this = grid on |
+| `system.mode_detection.grid_on_min_v` | 170 | AC input voltage above this = grid or motor on |
+| `system.mode_detection.motor_min_hz` | 50.8 | AC input at or above this frequency is the generator (motor); the grid runs at about 49.3 Hz |
 | `timezone` | `Asia/Beirut` | the inverter clock's zone; used for days and hours |
 | `cloud.base_url`, `ppr_login_url`, `company_key` | DessMonitor defaults | cloud endpoints (public app key) |
 | `cloud.device_pn` / `device_sn` | datalogger PN | which device to read if the account has several |
@@ -215,13 +216,15 @@ Interactive docs: http://127.0.0.1:8000/docs
 | `pv_day_kwh` | the inverter's "Today generation" (Wh ÷ 1000) |
 | `batt_a` | charging current − discharging current: **+ charging, − discharging** (whole amps only) |
 | `batt_w` | `batt_v × batt_a` |
-| `mode` | `grid` if grid voltage ≥ 170 V, else `off_grid`. Falls back to the inverter's own mode ("Line Mode" / "Battery Mode") |
+| `mode` | `grid` if the AC input voltage ≥ 170 V (grid or motor), else `off_grid`. Falls back to the inverter's own mode ("Line Mode" / "Battery Mode") |
+| `supply` (API only) | what feeds the AC input: `motor` if its frequency ≥ `motor_min_hz` (the generator runs at about 51.5–52.8 Hz), `grid` otherwise, `off` with no input |
 | `ts` | the inverter's `Timestamp`, read as local time in `timezone`. The cloud's `gts` field is off by the UTC+8 offset and is not used |
 | Runtime | `(SOC − cut-off) × capacity ÷ (load ÷ 0.92)`. Example with a 10% cut-off: 600 W from full ≈ 13 h |
 | Projection | 5-minute steps from now until the battery reaches the cut-off, using the average off-grid load and average solar for each hour of the day over the last 7 days. Each hour's load is blended with the overall average, weighted as if the overall average were 24 extra readings (two days' worth), so an hour seen only once leans on the overall average. Hours with no data use the average load and zero solar. The battery cannot charge past full. The page also shows the lowest point before the sun starts charging again (a long estimate depends on that) and how many days of outage data it rests on |
 | Grid intervals | each sample covers the time until the next one. A gap over 20 min is "no data" |
 | Day PV | the highest daily generation counter seen that day |
 | Day energy (`energy` in day summaries) | each sample's power × the time until the next one (same gap rule as the grid intervals). **Solar kWh** (`energy.solar_kwh`): panel output over the readings, so it covers the same time as the splits (the inverter's own daily counter, `pv_kwh`, also counts time before the first reading). **House kWh**: load while off-grid only. **From solar**: solar power not going into the battery, capped at the load (solar feeds the house first); **from battery**: the rest. **Charged**: battery input; on grid, whatever the panels can't explain counts as **from grid**. All are estimates from 5-minute snapshots |
+| Energy split by supply | grid off: solar not going into the battery feeds the house, the battery covers the rest (`house_kwh`, `house_from_solar_kwh`, `house_from_battery_kwh`). Grid or motor on: solar feeds the house first, then the battery; the AC input covers the rest (`house_ac_kwh`, `house_ac_from_solar_kwh`, `house_from_grid_kwh`, `house_from_motor_kwh`, `charged_from_grid_kwh`, `charged_from_motor_kwh`) |
 | "Panels held back" | battery at 98% or more and not charging (≤ 100 W): nothing takes the surplus, so the inverter limits the panels |
 | Wasted solar (estimate) | while held back: what the panels usually make at that half-hour of the day (median over 7 days of samples when not held back) minus what they made. Daytime only |
 
@@ -263,7 +266,7 @@ Based on the community clients [andreas-glaser/ha-dessmonitor](https://github.co
 
 - Battery current has whole-amp resolution (±50 W on battery power). Runtime uses the load figure instead.
 - Cloud data lags the inverter by about 4–5 minutes. The dashboard shows the data's age and flags it when stale.
-- House consumption while the grid is on is not measured (wiring). An ESP32 + CT clamp would add it.
+- Wiring: with the grid on, an automatic switch keeps the house on the inverter, so its use is measured (solar first, the grid covers the rest). With the motor on, the house moves to the motor's own line and isn't measured; the inverter then only charges the battery. An ESP32 + CT clamp on the motor line would add it.
 - "Usual load" and the hourly projection improve as more off-grid history builds up.
 - The inverter's low-battery cut-off is not available from the cloud (only by querying the inverter live, which this
   app never does), so it must be copied from SmartESS into `config.yaml`.

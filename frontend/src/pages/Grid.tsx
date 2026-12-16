@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from '../components/Icons'
 import { PageHead } from '../components/PageHead'
 import { KV, Panel, Stat } from '../components/ui'
 import { useDaySummary } from '../hooks/useDaySummary'
+import { supplyOf } from '../lib/derive'
 import { clock, dayLabel, dur, hmShort, kwh, shortDay } from '../lib/format'
 import type { PageCtx } from './context'
 
@@ -20,6 +21,7 @@ export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) 
   const { day: picked } = useDaySummary(date, isToday ? r.ts : 'past')
   const shown = isToday ? day : picked
   const offGrid = r.mode === 'off_grid'
+  const motor = supplyOf(r) === 'motor'
   const outages = (shown?.intervals ?? []).filter((iv) => iv.state === 'off_grid').reverse()
   const firstDay = days?.find((d) => d.samples > 0)?.date
   const week = (days ?? []).slice(-7)
@@ -30,9 +32,11 @@ export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) 
       <div className="row">
         <Panel className="narrow" title="Grid status" sub={clock(r.ts)}>
           <KV rows={[
-            [offGrid ? 'Off since' : 'On since', live.grid.since ? clock(live.grid.since) : '–', live.grid.since ? dur(live.now - live.grid.since) : undefined],
-            ['Grid voltage', r.grid_v != null ? `${r.grid_v.toFixed(1)} V` : '–'],
-            ['House supplied by', offGrid ? 'Battery and solar, via inverter' : 'Grid line (bypasses inverter)'],
+            [offGrid ? 'Off since' : motor ? 'Motor on since' : 'Grid on since', live.grid.since ? clock(live.grid.since) : '–', live.grid.since ? dur(live.now - live.grid.since) : undefined],
+            ['AC input', r.grid_v != null && r.grid_v > 0 ? `${r.grid_v.toFixed(1)} V${r.grid_hz ? ` · ${r.grid_hz.toFixed(1)} Hz` : ''}` : 'none',
+              offGrid ? undefined : motor ? 'fast frequency: the motor' : 'the grid'],
+            ['House supplied by', offGrid ? 'Solar and battery, through the inverter'
+              : motor ? 'Motor line (bypasses the inverter)' : 'Grid through the inverter, solar first'],
             ['Inverter mode', r.inverter_mode ?? '–'],
           ]} />
         </Panel>
@@ -41,7 +45,8 @@ export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) 
             <>
               <div className="stats">
                 <Stat label="Grid on" value={dur(day.grid_on_s)} />
-                <Stat label="Grid off" value={dur(day.off_grid_s)} />
+                <Stat label="Motor on" value={dur(day.motor_s ?? 0)} sub={day.motor_runs ? `${day.motor_runs} run${day.motor_runs === 1 ? '' : 's'}` : undefined} />
+                <Stat label="On solar / battery" value={dur(day.off_grid_s)} sub="no grid, no motor" />
                 <Stat label="Cuts" value={day.outages} sub={day.outages ? `longest ${dur(day.longest_outage_s)}` : undefined} />
                 <Stat label="House used in cuts" value={kwh(day.energy.house_kwh)} />
               </div>
@@ -88,12 +93,15 @@ export function Grid({ live, reading: r, today, day, days, dayStart }: PageCtx) 
       </Panel>
 
       <Panel title="Hours without grid" sub="last 7 days">
-        <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`}
+        <DayBars fmt={(h) => hmShort(h * 3600)} tick={(h) => `${h} h`} total="Without grid"
           rows={week.map((d) => ({
-            label: shortDay(d.date), off: d.off_grid_s / 3600,
-            empty: d.samples === 0 ? 'No data yet' : d.off_grid_s === 0 ? 'No cuts' : undefined,
+            label: shortDay(d.date), off: d.off_grid_s / 3600, motor: (d.motor_s ?? 0) / 3600,
+            empty: d.samples === 0 ? 'No data yet' : d.off_grid_s + (d.motor_s ?? 0) === 0 ? 'No cuts' : undefined,
           }))}
-          series={[{ key: 'off', label: 'Grid off', color: 'var(--off)' }]} />
+          series={[
+            { key: 'off', label: 'On solar / battery', color: 'var(--off)' },
+            { key: 'motor', label: 'On the motor', color: 'var(--motor)' },
+          ]} />
       </Panel>
     </>
   )

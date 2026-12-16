@@ -2,10 +2,10 @@ import type { Interval } from '../api/types'
 import { clock, dur } from '../lib/format'
 import { LegendItems } from './ui'
 
-const LABEL = { grid: 'Grid on', off_grid: 'Grid off', unknown: 'No data' } as const
+const LABEL = { grid: 'Grid on', motor: 'Motor on', off_grid: 'Grid off', unknown: 'No data' } as const
 const DAY = 86400
 
-/** 24 h bar: green = grid on, hatched amber = grid off, grey = no data. */
+/** 24 h bar: green = grid on, brown = motor on, hatched amber = grid off, grey = no data. */
 export function GridDayBar({ intervals, dayStart, now }: { intervals: Interval[]; dayStart: number; now?: number }) {
   const pct = (t: number) => `${(((t - dayStart) / DAY) * 100).toFixed(3)}%`
   const desc = intervals.filter((i) => i.state !== 'unknown')
@@ -26,6 +26,7 @@ export function GridDayBar({ intervals, dayStart, now }: { intervals: Interval[]
       </div>
       <LegendItems items={[
         { label: 'Grid on', color: 'var(--on)' },
+        { label: 'Motor on', color: 'var(--motor)' },
         { label: 'Grid off (house on solar / battery)', kind: 'hatch' },
         { label: 'No data', color: 'var(--nodata)' },
       ]} />

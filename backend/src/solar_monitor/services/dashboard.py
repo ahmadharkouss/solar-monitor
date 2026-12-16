@@ -11,7 +11,7 @@ from typing import Any
 from ..config import Settings
 from ..domain.battery import BatteryModel, LoadProfile, offgrid_loads
 from ..domain.energy import energy_totals, solar_profile, wasted_solar
-from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer
+from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer, supply_of
 from ..domain.models import Reading
 from ..storage.base import Storage
 
@@ -34,7 +34,8 @@ class DashboardService:
             max_projection_h=a.projection_max_h,
             tz=self.tz,
         )
-        self.grid = GridAnalyzer(max_gap_s=a.max_gap_s)
+        self.motor_min_hz = settings.system.motor_min_hz
+        self.grid = GridAnalyzer(max_gap_s=a.max_gap_s, motor_min_hz=self.motor_min_hz)
         self.window_s = a.typical_load_days * 86400
         self.stale_after_s = 3 * max(settings.poller.interval_s, NOMINAL_STEP_S)
 
@@ -47,6 +48,10 @@ class DashboardService:
         start = datetime.combine(day, dtime(0), self.tz)
         end = datetime.combine(day + timedelta(days=1), dtime(0), self.tz)
         return int(start.timestamp()), int(end.timestamp())
+
+    def _row(self, r: Reading) -> dict[str, Any]:
+        """A reading for the API, with what feeds the AC input (grid / motor / off)."""
+        return {**r.to_dict(), "supply": supply_of(r, self.motor_min_hz)}
 
     def _window(self, now: int) -> list[Reading]:
         return self.storage.range(now - self.window_s, now + 1)
@@ -82,7 +87,7 @@ class DashboardService:
         b = self.battery
         return {
             **base,
-            "reading": latest.to_dict(),
+            "reading": self._row(latest),
             "age_s": now - latest.ts,
             "stale": now - latest.ts > self.stale_after_s,
             "battery": {
@@ -97,16 +102,18 @@ class DashboardService:
             },
             "load": {
                 "now_w": latest.load_w,
-                "is_house_load": latest.mode == "off_grid",
+                # the house is on the inverter except while the motor runs (its own line)
+                "is_house_load": supply_of(latest, self.motor_min_hz) in ("off", "grid"),
                 "recent_avg_w": round(statistics.fmean(recent)) if recent else None,
                 "typical_w": round(statistics.fmean(loads)) if loads else None,
             },
             "runtime": self._runtime(latest, window, now),
-            "grid": {"mode": latest.mode, "since": self.grid.current_state_since(window)},
+            "grid": {"mode": latest.mode, "supply": supply_of(latest, self.motor_min_hz),
+                     "since": self.grid.current_state_since(window)},
         }
 
     def history(self, from_ts: int, to_ts: int) -> list[dict[str, Any]]:
-        return [r.to_dict() for r in self.storage.range(from_ts, to_ts)]
+        return [self._row(r) for r in self.storage.range(from_ts, to_ts)]
 
     def day_summary(self, day: date, now: int, detail: bool = True) -> dict[str, Any]:
         """Totals for one local day. ``detail`` adds the interval list and runtime."""
@@ -115,7 +122,7 @@ class DashboardService:
         day_rs = [r for r in readings if start <= r.ts < end]
         ivs = self.grid.intervals(readings, start, end, now)
 
-        totals = {"grid": 0, "off_grid": 0, "unknown": 0}
+        totals = {"grid": 0, "motor": 0, "off_grid": 0, "unknown": 0}
         for iv in ivs:
             totals[iv.state] += iv.duration_s
         outages = [iv for iv in ivs if iv.state == "off_grid"]
@@ -127,7 +134,7 @@ class DashboardService:
         pv_rs = [r for r in day_rs if r.pv_w is not None]
         peak_pv = max(pv_rs, key=lambda r: r.pv_w, default=None)
         rated = self.settings.system.inverter_rated_w
-        energy = energy_totals(day_rs, start, min(end, now), self.grid.max_gap_s)
+        energy = energy_totals(day_rs, start, min(end, now), self.grid.max_gap_s, self.motor_min_hz)
         profile = solar_profile(self.storage.range(start - self.window_s, end), self.tz)
         wasted_kwh, held_s = wasted_solar(day_rs, start, min(end, now), self.grid.max_gap_s, profile, self.tz)
 
@@ -144,6 +151,8 @@ class DashboardService:
             "batt_soc_start": socs[0] if socs else None,
             "batt_soc_end": socs[-1] if socs else None,
             "grid_on_s": totals["grid"],
+            "motor_s": totals["motor"],
+            "motor_runs": sum(1 for iv in ivs if iv.state == "motor"),
             "off_grid_s": totals["off_grid"],
             "unknown_s": totals["unknown"],
             "outages": len(outages),
@@ -193,6 +202,7 @@ class DashboardService:
                 "typical_v": s.pv_typical_v,
             },
             "grid_on_min_v": s.grid_on_min_v,
+            "motor_min_hz": s.motor_min_hz,
             "inverter_settings": self._inverter_settings(),
             "observed": self._observed(),
         }
@@ -205,11 +215,13 @@ class DashboardService:
         rows = self._window(now)
         charge = max((r for r in rows if r.batt_a is not None and r.batt_a > 0),
                      key=lambda r: r.batt_a, default=None)
-        grid_loads = [r.load_w for r in rows if r.mode == "grid" and r.load_w is not None]
+        grid_loads = [r.load_w for r in rows
+                      if supply_of(r, self.motor_min_hz) == "grid" and r.load_w is not None]
         return {
             "days": self.settings.analytics.typical_load_days,
             "max_charge": None if charge is None else
-            {"a": charge.batt_a, "w": charge.batt_w, "ts": charge.ts, "mode": charge.mode},
+            {"a": charge.batt_a, "w": charge.batt_w, "ts": charge.ts,
+             "supply": supply_of(charge, self.motor_min_hz)},
             "grid_on_load_w": round(statistics.fmean(grid_loads)) if grid_loads else None,
             "grid_on_loaded_share": round(sum(w > 50 for w in grid_loads) / len(grid_loads), 2)
             if grid_loads else None,

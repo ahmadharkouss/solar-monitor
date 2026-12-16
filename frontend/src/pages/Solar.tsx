@@ -43,13 +43,14 @@ export function Solar({ live, reading: r, history, day, days, config, dayStart }
         </Panel>
         <Panel className="narrow" title="Why output drops">
           <p className="note">
-            Once the battery is full, the panels can only make what is used right now. With the grid off that is the
-            house load; with the grid on it is almost nothing, because the house runs on its own line. The inverter
-            holds the panels back the rest of the time (shaded on the chart).
+            Once the battery is full, the panels can only make what is used right now: the house load, since the house
+            runs through the inverter when the grid is on or off. While the motor runs, the house is on the motor's own
+            line, so the panels have almost nothing to feed. The inverter holds the panels back the rest of the time
+            (shaded on the chart).
           </p>
           <p className="note">
-            Running the house through the inverter in SBU or SUB mode would use this energy. That needs an
-            electrician and a bypass switch.
+            To use more of it: run heavy loads (water heater, washing) at midday while the battery is full, and avoid
+            running the motor in sunny hours.
           </p>
         </Panel>
       </div>

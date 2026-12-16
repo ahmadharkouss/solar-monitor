@@ -1,6 +1,8 @@
 // Response shapes of the backend API (backend/src/solar_monitor/services/dashboard.py).
 
 export type Mode = 'grid' | 'off_grid' | null
+/** What feeds the inverter's AC input: the grid, the generator (motor), or nothing. */
+export type Supply = 'grid' | 'motor' | 'off' | null
 
 export interface Reading {
   ts: number
@@ -16,8 +18,10 @@ export interface Reading {
   batt_a: number | null
   batt_w: number | null
   grid_v: number | null
+  grid_hz?: number | null
   inverter_mode: string | null
   mode: Mode
+  supply?: Supply
 }
 
 export interface Runtime {
@@ -63,11 +67,11 @@ export interface Live {
     at_typical_load: Runtime | null
     projection: Projection | null
   }
-  grid: { mode: Mode; since: number | null }
+  grid: { mode: Mode; supply?: Supply; since: number | null }
 }
 
 export interface Interval {
-  state: 'grid' | 'off_grid' | 'unknown'
+  state: 'grid' | 'motor' | 'off_grid' | 'unknown'
   start: number
   end: number
   duration_s: number
@@ -79,12 +83,18 @@ export interface Interval {
 
 export interface Energy {
   solar_kwh: number // panel output over the readings (same span as the splits below)
-  house_kwh: number
+  house_kwh: number // during cuts (grid off)
   house_from_battery_kwh: number
   house_from_solar_kwh: number
+  // while the grid or the motor is on: what runs through the inverter
+  house_ac_kwh?: number
+  house_ac_from_solar_kwh?: number
+  house_from_grid_kwh?: number
+  house_from_motor_kwh?: number
   charged_kwh: number
   charged_from_solar_kwh: number
   charged_from_grid_kwh: number
+  charged_from_motor_kwh?: number
   discharged_kwh: number
 }
 
@@ -101,6 +111,8 @@ export interface DayLite {
   batt_soc_start: number | null // first reading of the day
   batt_soc_end: number | null // last reading of the day
   grid_on_s: number
+  motor_s?: number
+  motor_runs?: number
   off_grid_s: number
   unknown_s: number
   outages: number
@@ -136,12 +148,13 @@ export interface SystemConfig {
   inverter: { model: string; rated_w: number; efficiency: number; mppt_v_max: number | null }
   pv: { panel_count: number; est_panel_w: number | null; est_array_w: number | null; typical_v: number | null }
   grid_on_min_v: number
+  motor_min_hz?: number | null
   /** Latest settings the inverter reported to the cloud; read-only. */
   inverter_settings?: { values: Record<string, string>; ts: number } | null
   /** What the readings show over the last `days` days. */
   observed?: {
     days: number
-    max_charge: { a: number; w: number | null; ts: number; mode: string | null } | null
+    max_charge: { a: number; w: number | null; ts: number; supply: Supply } | null
     grid_on_load_w: number | null
     grid_on_loaded_share: number | null
   }

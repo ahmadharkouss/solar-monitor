@@ -22,13 +22,21 @@ const tickKwh = (v: number) => `${v}`
 const sum = (ds: DayLite[], f: (d: DayLite) => number) => ds.reduce((s, d) => s + f(d), 0)
 const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '–')
 
+// House energy through the inverter, any time: during cuts plus while the grid is on.
+const houseSolar = (d: DayLite) => d.energy.house_from_solar_kwh + (d.energy.house_ac_from_solar_kwh ?? 0)
+const houseGrid = (d: DayLite) => d.energy.house_from_grid_kwh ?? 0
+const houseAll = (d: DayLite) => d.energy.house_kwh + (d.energy.house_ac_kwh ?? 0)
+
 function totalsOf(ds: DayLite[], capacityKwh: number): FlowTotals {
   return {
     solarMade: sum(ds, (d) => d.energy.solar_kwh),
     solarWasted: sum(ds, (d) => d.solar_wasted_kwh),
-    solarToHouse: sum(ds, (d) => d.energy.house_from_solar_kwh),
+    solarToHouse: sum(ds, houseSolar),
     solarToBattery: sum(ds, (d) => d.energy.charged_from_solar_kwh),
     gridToBattery: sum(ds, (d) => d.energy.charged_from_grid_kwh),
+    gridToHouse: sum(ds, houseGrid),
+    motorToBattery: sum(ds, (d) => d.energy.charged_from_motor_kwh ?? 0),
+    motorToHouse: sum(ds, (d) => d.energy.house_from_motor_kwh ?? 0),
     batteryToHouse: sum(ds, (d) => d.energy.house_from_battery_kwh),
     discharged: sum(ds, (d) => d.energy.discharged_kwh),
     battChange: sum(ds, (d) => d.batt_soc_start != null && d.batt_soc_end != null
@@ -43,8 +51,11 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
   const chosen = all.slice(-PERIOD_DAYS[period])
   const t = totalsOf(chosen, live.battery.capacity_kwh)
   const offS = sum(chosen, (d) => d.off_grid_s)
-  const house = t.solarToHouse + t.batteryToHouse
-  const charged = t.solarToBattery + t.gridToBattery
+  const house = t.solarToHouse + t.batteryToHouse + t.gridToHouse + t.motorToHouse
+  const charged = t.solarToBattery + t.gridToBattery + t.motorToBattery
+  const acIn = t.gridToBattery + t.gridToHouse + t.motorToBattery + t.motorToHouse
+  const inverterS = sum(chosen, (d) => d.off_grid_s + d.grid_on_s)
+  const motorS = sum(chosen, (d) => d.motor_s ?? 0)
   const solarOther = Math.max(0, t.solarMade - t.solarToHouse - t.solarToBattery)
   const battLoss = Math.max(0, t.discharged - t.batteryToHouse)
   const storeLoss = Math.max(0, charged + Math.max(0, -t.battChange) - t.discharged - Math.max(0, t.battChange))
@@ -64,13 +75,15 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
         <EnergyFlow totals={t} />
         <div className="stats">
           <Stat label="Solar made" value={kwh(t.solarMade)} sub={t.solarWasted > 0 ? `+ ≈ ${kwh(t.solarWasted)} wasted` : undefined} />
-          <Stat label="Grid into battery" value={kwh(t.gridToBattery)} sub="the house's grid use isn't measured" />
+          <Stat label="From grid / motor" value={kwh(acIn)} sub={`grid ${kwh(t.gridToBattery + t.gridToHouse)} · motor ${kwh(t.motorToBattery + t.motorToHouse)}`} />
           <Stat label="Battery charged" value={kwh(charged)} sub={`${pct(t.solarToBattery, charged)} from solar`} />
-          <Stat label="House during cuts" value={kwh(house)} sub={`${pct(t.solarToHouse, house)} solar · ${pct(t.batteryToHouse, house)} battery`} />
+          <Stat label="House" value={kwh(house)} sub={`${pct(t.solarToHouse, house)} solar · ${pct(t.batteryToHouse, house)} battery · ${pct(t.gridToHouse, house)} grid`} />
         </div>
         <Note>
-          With the grid on, the house runs on its own line, so the grid's share of the house isn't in this picture.
-          Dashed: estimates (wasted solar) or the battery's own store. Losses are what the inverter uses converting power.
+          House = what ran through the inverter: during cuts, and while the grid is on (the automatic switch keeps the house
+          on the inverter, which uses solar first). While the motor runs, the house is on the motor's own line, so that use
+          isn't in this picture{motorS > 0 ? ` (motor on ${dur(motorS)})` : ''}. Dashed: estimates (wasted solar) or the
+          battery's own store. Losses are what the inverter uses converting power.
         </Note>
       </Panel>
 
@@ -112,6 +125,7 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
             <div className="stats">
               <Stat label="Charged from solar" value={kwh(t.solarToBattery)} sub={`${pct(t.solarToBattery, charged)} of the charge`} />
               <Stat label="Charged from grid" value={kwh(t.gridToBattery)} sub={`${pct(t.gridToBattery, charged)} of the charge`} />
+              <Stat label="Charged from motor" value={kwh(t.motorToBattery)} sub={`${pct(t.motorToBattery, charged)} of the charge`} />
               <Stat label="Gave to the house" value={kwh(t.batteryToHouse)} sub={`during ${dur(offS)} of cuts`} />
               <Stat label="Lost converting" value={kwh(battLoss)} sub="battery DC → house AC" />
               <Stat label="Lost charging" value={kwh(storeLoss)} sub={`charged in but not stored · ${t.battChange >= 0 ? '+' : '−'}${kwh(Math.abs(t.battChange))} in the battery`} />
@@ -120,15 +134,17 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
             <DayBars fmt={fmtKwh} tick={tickKwh} signed
               rows={fortnight.map((d) => ({
                 label: dayLabel(d), solar: d.energy.charged_from_solar_kwh, grid: d.energy.charged_from_grid_kwh,
-                out: -d.energy.discharged_kwh, empty: empty(d),
+                motor: d.energy.charged_from_motor_kwh ?? 0, out: -d.energy.discharged_kwh, empty: empty(d),
               }))}
               series={[
                 { key: 'solar', label: 'In from solar', color: 'var(--solar)' },
                 { key: 'grid', label: 'In from grid', color: 'var(--on)' },
+                { key: 'motor', label: 'In from motor', color: 'var(--motor)' },
                 { key: 'out', label: 'Out to the house', color: 'var(--batt)' },
               ]} />
             <LegendItems items={[
               { label: 'In from solar (up)', color: 'var(--solar)' }, { label: 'In from grid (up)', color: 'var(--on)' },
+              { label: 'In from motor (up)', color: 'var(--motor)' },
               { label: 'Out to the house (down)', color: 'var(--batt)' },
             ]} />
             <Note>Last 14 days. A cycle is one full battery's worth of discharge; LiFePO4 packs are usually rated for thousands.</Note>
@@ -142,21 +158,22 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
                 <span className="lbl">Right now</span>
                 {now ? (
                   <>
-                    <span className="v">{w(now.solar + now.battery)}</span>
-                    <SplitBar a={now.solar} b={now.battery} aLabel="solar" bLabel="battery" aColor="var(--solar)" bColor="var(--batt)" fmt={w} />
+                    <span className="v">{w(now.solar + now.battery + now.grid)}</span>
+                    {now.grid > 0
+                      ? <SplitBar a={now.solar} b={now.grid} aLabel="solar" bLabel="grid" aColor="var(--solar)" bColor="var(--on)" fmt={w} />
+                      : <SplitBar a={now.solar} b={now.battery} aLabel="solar" bLabel="battery" aColor="var(--solar)" bColor="var(--batt)" fmt={w} />}
                   </>
-                ) : <span className="s">Grid on: the house runs on its own line, not on the inverter.</span>}
+                ) : <span className="s">Motor on: the house runs on the motor's own line, not on the inverter.</span>}
               </div>
               <div className="stat third">
-                <span className="lbl">During cuts, {label}</span>
+                <span className="lbl">House, {label}</span>
                 <span className="v">{kwh(house)}</span>
-                <SplitBar a={t.solarToHouse} b={t.batteryToHouse} aLabel="solar" bLabel="battery"
-                  aColor="var(--solar)" bColor="var(--batt)" fmt={(v) => kwh(v)} />
+                <span className="s">{kwh(t.solarToHouse)} solar · {kwh(t.batteryToHouse)} battery · {kwh(t.gridToHouse)} grid</span>
               </div>
               <div className="stat third">
                 <span className="lbl">Time on the inverter</span>
-                <span className="v">{dur(offS)}</span>
-                <span className="s">average {offS > 0 ? w((house * 3.6e6) / offS) : '–'} while the grid was off</span>
+                <span className="v">{dur(inverterS)}</span>
+                <span className="s">{dur(offS)} in cuts, average {offS > 0 ? w((sum(chosen, (d) => d.energy.house_kwh) * 3.6e6) / offS) : '–'}</span>
               </div>
             </div>
             <span className="lbl">Today, what the house ran on</span>
@@ -164,47 +181,50 @@ export function Energy({ live, reading, history, today, days, dayStart }: PageCt
             <LegendItems items={[
               { label: 'Solar, straight to the house', color: 'var(--solar)' },
               { label: 'From the battery', color: 'var(--batt)' },
-              { label: 'Grid on, house not on the inverter', color: 'var(--on-soft)' },
+              { label: 'From the grid', color: 'var(--on)' },
+              { label: 'Motor on: house on its own line, not measured', color: 'var(--motor-soft)' },
             ]} />
             <span className="lbl">Per day, last 14 days</span>
             <DayBars fmt={fmtKwh} tick={tickKwh}
               rows={fortnight.map((d) => ({
-                label: dayLabel(d), solar: d.energy.house_from_solar_kwh, battery: d.energy.house_from_battery_kwh,
-                empty: empty(d) ?? (d.off_grid_s === 0 ? 'No cut: house on the grid all day' : undefined),
+                label: dayLabel(d), solar: houseSolar(d), battery: d.energy.house_from_battery_kwh, grid: houseGrid(d),
+                empty: empty(d),
               }))}
               series={[
+                { key: 'grid', label: 'From grid', color: 'var(--on)' },
                 { key: 'battery', label: 'From battery', color: 'var(--batt)' },
                 { key: 'solar', label: 'From solar', color: 'var(--solar)' },
               ]} />
             <div className="table-wrap">
               <table className="t">
-                <thead><tr><th>Day</th><th className="r">House used</th><th className="r">From solar</th><th className="r">From battery</th><th className="r">Time on inverter</th></tr></thead>
+                <thead><tr><th>Day</th><th className="r">House used</th><th className="r">From solar</th><th className="r">From battery</th><th className="r">From grid</th><th className="r">Motor on</th></tr></thead>
                 <tbody>
                   {[...fortnight].reverse().slice(0, 7).map((d) => (
                     <tr key={d.date}>
                       <td>{shortDay(d.date)}{d.date === today && ' (today)'}</td>
-                      {d.samples === 0 ? <td className="r muted" colSpan={4}>no data</td>
-                        : d.off_grid_s === 0 ? <td className="r muted" colSpan={4}>no cut</td> : (
-                          <>
-                            <td className="r">{kwh(d.energy.house_kwh)}</td>
-                            <td className="r">{kwh(d.energy.house_from_solar_kwh)}</td>
-                            <td className="r">{kwh(d.energy.house_from_battery_kwh)}</td>
-                            <td className="r">{dur(d.off_grid_s)}</td>
-                          </>
-                        )}
+                      {d.samples === 0 ? <td className="r muted" colSpan={5}>no data</td> : (
+                        <>
+                          <td className="r">{kwh(houseAll(d))}</td>
+                          <td className="r">{kwh(houseSolar(d))}</td>
+                          <td className="r">{kwh(d.energy.house_from_battery_kwh)}</td>
+                          <td className="r">{kwh(houseGrid(d))}</td>
+                          <td className="r">{d.motor_s ? dur(d.motor_s) : '–'}</td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Note>Only during cuts: with the grid on, the house runs on its own line and isn't measured.</Note>
+            <Note>What runs through the inverter. While the motor runs, the house is on the motor's own line and isn't measured.</Note>
           </div>
         )}
       </Panel>
 
       <Note>
-        Estimates from 5-minute inverter readings. Solar feeds the house first; the battery covers the rest. While
-        charging on grid, whatever the panels can't explain counts as grid. {all[0] && `Readings start ${shortDay(all[0].date)}.`}
+        Estimates from 5-minute inverter readings. Solar feeds the house first; the battery (grid off) or the grid (grid on)
+        covers the rest. Battery charge the panels can't explain came from the grid or the motor, told apart by the input
+        frequency (the motor runs fast). {all[0] && `Readings start ${shortDay(all[0].date)}.`}
       </Note>
     </>
   )

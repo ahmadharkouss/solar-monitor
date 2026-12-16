@@ -1,11 +1,17 @@
-"""Grid presence: per-sample mode detection and on/off intervals over time."""
+"""Grid presence: per-sample mode detection and on/off intervals over time.
+
+``mode`` says whether the inverter has AC input ("grid") or runs on solar and
+battery ("off_grid"). The AC input is either the grid or the generator (motor);
+the generator runs fast (about 51.5-52.8 Hz against the grid's 49.3), so the
+input frequency tells them apart: see ``supply_of``.
+"""
 
 from __future__ import annotations
 
 import statistics
 from collections.abc import Sequence
 
-from .models import Interval, Mode, Reading
+from .models import Interval, IntervalState, Mode, Reading, Supply
 
 NOMINAL_STEP_S = 300  # cloud sample period
 
@@ -23,14 +29,31 @@ def detect_mode(grid_v: float | None, inverter_mode: str | None, grid_on_min_v: 
     return None
 
 
+def supply_of(r: Reading, motor_min_hz: float | None) -> Supply | None:
+    """What feeds the inverter's AC input: the grid, the motor, or nothing ("off")."""
+    if r.mode == "off_grid":
+        return "off"
+    if r.mode != "grid":
+        return None
+    if motor_min_hz is not None and r.grid_hz is not None and r.grid_hz >= motor_min_hz:
+        return "motor"
+    return "grid"
+
+
 class GridAnalyzer:
-    def __init__(self, max_gap_s: int, step_s: int = NOMINAL_STEP_S):
+    def __init__(self, max_gap_s: int, step_s: int = NOMINAL_STEP_S, motor_min_hz: float | None = None):
         self.max_gap_s = max_gap_s
         self.step_s = step_s
+        self.motor_min_hz = motor_min_hz
+
+    def state(self, r: Reading) -> IntervalState | None:
+        """Interval state of one reading: grid, motor or off_grid."""
+        s = supply_of(r, self.motor_min_hz)
+        return None if s is None else "off_grid" if s == "off" else s
 
     def intervals(self, readings: Sequence[Reading], start: int, end: int,
                   now: int | None = None) -> list[Interval]:
-        """Split [start, end) into grid / off_grid / unknown runs.
+        """Split [start, end) into grid / motor / off_grid / unknown runs.
 
         A sample stands for the time until the next one, unless the gap is
         longer than max_gap_s; then it covers one sample period and the rest
@@ -57,7 +80,7 @@ class GridAnalyzer:
                 add("unknown", cursor, r.ts, None)
             nxt = rs[i + 1].ts if i + 1 < len(rs) else None
             span_end = nxt if nxt is not None and nxt - r.ts <= self.max_gap_s else r.ts + self.step_s
-            add(r.mode, r.ts, span_end, r)
+            add(self.state(r), r.ts, span_end, r)
             cursor = max(cursor, span_end)
         if cursor < end:
             add("unknown", cursor, end, None)
@@ -74,13 +97,13 @@ class GridAnalyzer:
         return [iv for iv, _ in runs]
 
     def current_state_since(self, readings: Sequence[Reading]) -> int | None:
-        """Start of the current unbroken grid / off-grid run (readings sorted by ts)."""
+        """Start of the current unbroken grid / motor / off-grid run (readings sorted by ts)."""
         rs = [r for r in readings if r.mode]
         if not rs:
             return None
-        mode, since = rs[-1].mode, rs[-1].ts
+        state, since = self.state(rs[-1]), rs[-1].ts
         for prev, cur in zip(reversed(rs[:-1]), reversed(rs)):
-            if prev.mode != mode or cur.ts - prev.ts > self.max_gap_s:
+            if self.state(prev) != state or cur.ts - prev.ts > self.max_gap_s:
                 break
             since = prev.ts
         return since

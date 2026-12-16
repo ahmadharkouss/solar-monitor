@@ -1,5 +1,5 @@
 // Pure helpers that turn API data into what the pages show.
-import type { Interval, Live, Projection, Reading } from '../api/types'
+import type { Interval, Live, Projection, Reading, Supply } from '../api/types'
 import { clock, dur, untilLabel, watts } from './format'
 
 export const IDLE_W = 20 // below this a flow counts as idle
@@ -23,24 +23,42 @@ export function acCurrent(loadW: number | null, volts: number | null): number | 
   return loadW != null && volts ? loadW / volts : null
 }
 
+/** What feeds the AC input. Older rows without `supply` fall back to the mode. */
+export function supplyOf(r: Reading | null | undefined): Supply {
+  if (!r) return null
+  if (r.supply !== undefined) return r.supply
+  return r.mode === 'grid' ? 'grid' : r.mode === 'off_grid' ? 'off' : null
+}
+
+/** Short label for tooltips: grid on / motor on / grid off. */
+export function supplyLabel(s: Supply): string | null {
+  return s === 'grid' ? 'grid on' : s === 'motor' ? 'motor on' : s === 'off' ? 'grid off (solar / battery)' : null
+}
+
 export interface Flow {
-  gridOn: boolean
+  gridOn: boolean       // AC input present (grid or motor)
+  supply: Supply
   pv: number
   batt: number          // signed, + charging
-  house: number | null  // measured only off-grid
-  gridToBattery: number // battery charge the panels cannot explain
+  house: number | null  // through the inverter; null while the motor runs (house on its own line)
+  gridToBattery: number // battery charge the panels cannot explain (from the grid or the motor)
 }
 
 export function flowOf(r: Reading): Flow {
+  const supply = supplyOf(r)
   const gridOn = r.mode === 'grid'
   const pv = Math.max(0, r.pv_w ?? 0)
   const batt = battW(r) ?? 0
+  const house = supply === 'motor' ? null : Math.max(0, r.load_w ?? 0)
+  // With AC on, solar runs the house first and then charges the battery.
+  const pvLeft = Math.max(0, pv - (gridOn ? house ?? 0 : 0))
   return {
     gridOn,
+    supply,
     pv,
     batt,
-    house: gridOn ? null : Math.max(0, r.load_w ?? 0),
-    gridToBattery: gridOn ? Math.max(0, batt - pv) : 0,
+    house,
+    gridToBattery: gridOn ? Math.max(0, batt - pvLeft) : 0,
   }
 }
 
@@ -49,9 +67,17 @@ export function flowSentence(f: Flow): string {
   const solar = f.pv > IDLE_W ? `Solar making ${watts(f.pv)}` : 'No solar now'
   const batt = f.batt > IDLE_W ? `battery charging ${watts(f.batt)}`
     : f.batt < -IDLE_W ? `battery giving ${watts(-f.batt)}` : 'battery on standby'
+  if (f.supply === 'motor') {
+    const m = f.gridToBattery > IDLE_W ? ` The motor adds about ${watts(f.gridToBattery)} to the charge.` : ''
+    return `Motor on: the house runs on the motor's own line, not through the inverter. ${solar}, ${batt}.${m}`
+  }
   if (f.gridOn) {
-    const grid = f.gridToBattery > IDLE_W ? ` The grid adds about ${watts(f.gridToBattery)} to the charge.` : ''
-    return `Grid on: the house runs on the grid line, not through the inverter. ${solar}, ${batt}.${grid}`
+    const house = f.house ?? 0
+    const fromSolar = Math.min(house, f.pv)
+    const g = f.gridToBattery > IDLE_W ? ` The grid adds about ${watts(f.gridToBattery)} to the charge.` : ''
+    const split = house <= IDLE_W ? '' : fromSolar >= house - IDLE_W ? ', all from solar'
+      : fromSolar > IDLE_W ? `: ${watts(fromSolar)} from solar, ${watts(house - fromSolar)} from the grid` : ', all from the grid'
+    return `Grid on: the house runs through the inverter, using ${watts(house)}${split}. ${solar}, ${batt}.${g}`
   }
   return `Grid off: the house runs on the inverter, using ${watts(f.house)}. ${solar}, ${batt}.`
 }
@@ -67,10 +93,13 @@ export function gridEvents(intervals: Interval[]): GridEvent[] {
       const soc = iv.soc_start != null ? ` at ${iv.soc_start}%` : ''
       if (!prev) out.push({ ts: iv.start, kind: 'lost', title: 'Grid off at midnight', detail: `Cut carried over from yesterday, battery${soc}` })
       else if (prev.state === 'unknown') out.push({ ts: iv.start, kind: 'lost', title: 'Grid off', detail: `First reading after a gap, battery${soc}` })
+      else if (prev.state === 'motor') out.push({ ts: iv.start, kind: 'lost', title: 'Motor stopped', detail: `After ${dur(prev.duration_s)}; house back on the inverter, battery${soc}` })
       else out.push({ ts: iv.start, kind: 'lost', title: 'Grid lost', detail: `House switched to battery${soc}` })
-    } else if (iv.state === 'grid' && prev?.state === 'off_grid') {
-      const used = prev.energy_kwh != null ? `, house used ${prev.energy_kwh.toFixed(2)} kWh` : ''
-      out.push({ ts: iv.start, kind: 'restored', title: 'Grid restored', detail: `After ${dur(prev.duration_s)}${used}` })
+    } else if (iv.state === 'motor' && prev && prev.state !== 'unknown') {
+      out.push({ ts: iv.start, kind: 'restored', title: 'Motor on', detail: `House moved to the motor line${prev.state === 'off_grid' ? ` after ${dur(prev.duration_s)} on solar / battery` : ''}; the motor charges the battery` })
+    } else if (iv.state === 'grid' && (prev?.state === 'off_grid' || prev?.state === 'motor')) {
+      const used = prev.state === 'off_grid' && prev.energy_kwh != null ? `, house used ${prev.energy_kwh.toFixed(2)} kWh` : ''
+      out.push({ ts: iv.start, kind: 'restored', title: 'Grid restored', detail: `After ${dur(prev.duration_s)}${prev.state === 'motor' ? ' on the motor' : ''}${used}` })
     } else if (iv.state === 'unknown' && prev && iv.duration_s >= 1800) {
       out.push({ ts: iv.start, kind: 'gap', title: 'Data gap', detail: `No readings for ${dur(iv.duration_s)}` })
     }
@@ -124,11 +153,12 @@ export function offGridSource(r: Reading | null | undefined): string {
   return 'on inverter'
 }
 
-export function gridStatus(live: Live): { cls: 'on' | 'off' | 'unknown'; text: string } {
+export function gridStatus(live: Live): { cls: 'on' | 'motor' | 'off' | 'unknown'; text: string } {
   const mode = live.grid.mode
   const since = live.grid.since
   const forTxt = since ? ` for ${dur(live.now - since)}` : ''
   if (mode === 'off_grid') return { cls: 'off', text: `Grid off${forTxt} · ${offGridSource(live.reading)}` }
+  if (live.grid.supply === 'motor') return { cls: 'motor', text: `Motor on${forTxt} · house on the motor line` }
   if (mode === 'grid') return { cls: 'on', text: `Grid on${forTxt}` }
   return { cls: 'unknown', text: 'Grid state unknown' }
 }
@@ -138,15 +168,22 @@ export function sinceLabel(live: Live): string {
 }
 
 /**
- * Where the house's power comes from while off-grid (null when the grid is on).
- * Solar feeds the house first (solar not going into the battery, capped at the load); the battery
- * covers the rest. Same rule as the backend's daily energy split.
+ * Where the house's power comes from while it runs through the inverter (null while the motor
+ * runs: the house is then on the motor's own line). Same rules as the backend's energy split:
+ * grid off, solar not going into the battery feeds the house and the battery covers the rest;
+ * grid on, solar feeds the house first and the grid covers the rest.
  */
-export function houseSplit(r: Reading): { solar: number; battery: number } | null {
-  if (r.mode !== 'off_grid' || r.load_w == null) return null
+export function houseSplit(r: Reading): { solar: number; battery: number; grid: number } | null {
+  const s = supplyOf(r)
+  if (r.load_w == null || (s !== 'off' && s !== 'grid')) return null
   const load = Math.max(0, r.load_w)
-  const solar = Math.min(load, Math.max(0, (r.pv_w ?? 0) - Math.max(0, battW(r) ?? 0)))
-  return { solar, battery: load - solar }
+  const pv = Math.max(0, r.pv_w ?? 0)
+  if (s === 'grid') {
+    const solar = Math.min(load, pv)
+    return { solar, battery: 0, grid: load - solar }
+  }
+  const solar = Math.min(load, Math.max(0, pv - Math.max(0, battW(r) ?? 0)))
+  return { solar, battery: load - solar, grid: 0 }
 }
 
 

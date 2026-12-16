@@ -4,14 +4,17 @@ Each sample stands for the time until the next one (same rule as the grid
 intervals): if the next sample is more than ``max_gap_s`` away, it covers one
 nominal period only. Sign convention: ``batt_w`` + charging, - discharging.
 
-The splits are estimates from snapshots, not metered values:
+The splits are estimates from snapshots, not metered values. The inverter's
+output load is the house whenever the house is on the inverter:
 
-* House energy is counted only off-grid (with the grid on, the house runs on
-  its own line and the inverter's load is ~0).
-* Off-grid, solar feeds the house first: solar straight to the house is the solar
+* Grid off: solar feeds the house first: solar straight to the house is the solar
   power not going into the battery, capped at the load. The battery covers the rest
   (so with no sun, the house is 100 % battery).
-* Battery charging on grid: whatever the panels can't explain came from the grid.
+* Grid on: the automatic switch keeps the house on the inverter, which runs it on
+  solar first; the grid covers the rest of the house. Solar left over charges the
+  battery, and the grid adds whatever the panels can't explain.
+* Motor (generator) on: the house moves to the motor's own line, so the inverter's
+  load is ~0; the motor charges the battery the same way the grid does.
 """
 
 from __future__ import annotations
@@ -21,19 +24,25 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from statistics import median
 
-from .grid import NOMINAL_STEP_S
+from .grid import NOMINAL_STEP_S, supply_of
 from .models import Reading
 
 
 @dataclass
 class EnergyTotals:
     solar_kwh: float = 0.0             # panel output over the readings (same span as the splits)
-    house_kwh: float = 0.0             # delivered to the house while off-grid
+    house_kwh: float = 0.0             # delivered to the house during cuts (grid off)
     house_from_battery_kwh: float = 0.0
     house_from_solar_kwh: float = 0.0
+    # while the grid or the motor is on (whatever runs through the inverter)
+    house_ac_kwh: float = 0.0
+    house_ac_from_solar_kwh: float = 0.0
+    house_from_grid_kwh: float = 0.0
+    house_from_motor_kwh: float = 0.0
     charged_kwh: float = 0.0           # into the battery (DC)
     charged_from_solar_kwh: float = 0.0
     charged_from_grid_kwh: float = 0.0
+    charged_from_motor_kwh: float = 0.0
     discharged_kwh: float = 0.0        # out of the battery (DC)
 
     def to_dict(self) -> dict[str, float]:
@@ -60,34 +69,47 @@ def spans(readings: Sequence[Reading], start: int, end: int, max_gap_s: int,
             yield r, e - s
 
 
-def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: int) -> EnergyTotals:
+def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: int,
+                  motor_min_hz: float | None = None) -> EnergyTotals:
     t = EnergyTotals()
     for r, dt in spans(readings, start, end, max_gap_s):
         h = dt / 3.6e6  # W·s -> kWh
         bw = battery_w(r)
         pv = max(0.0, r.pv_w or 0.0)
+        load = max(0.0, r.load_w or 0.0)
+        charge = max(0.0, bw or 0.0)
         t.solar_kwh += pv * h
-        if bw is not None and bw > 0:
-            t.charged_kwh += bw * h
-            from_grid = max(0.0, bw - pv) if r.mode == "grid" else 0.0
-            t.charged_from_grid_kwh += from_grid * h
-            t.charged_from_solar_kwh += (bw - from_grid) * h
-        elif bw is not None and bw < 0:
+        if bw is not None and bw < 0:
             t.discharged_kwh += -bw * h
-        if r.mode == "off_grid" and r.load_w is not None:
-            load = max(0.0, r.load_w)
-            from_solar = min(load, max(0.0, pv - max(0.0, bw or 0.0)))
-            t.house_kwh += load * h
-            t.house_from_solar_kwh += from_solar * h
-            t.house_from_battery_kwh += (load - from_solar) * h
+        t.charged_kwh += charge * h
+        if r.mode == "grid":
+            # Solar runs the house first, then charges the battery; the AC input does the rest.
+            pv_house = min(load, pv)
+            pv_batt = min(charge, pv - pv_house)
+            ac_house, ac_batt = load - pv_house, charge - pv_batt
+            t.house_ac_kwh += load * h
+            t.house_ac_from_solar_kwh += pv_house * h
+            t.charged_from_solar_kwh += pv_batt * h
+            if supply_of(r, motor_min_hz) == "motor":
+                t.house_from_motor_kwh += ac_house * h
+                t.charged_from_motor_kwh += ac_batt * h
+            else:
+                t.house_from_grid_kwh += ac_house * h
+                t.charged_from_grid_kwh += ac_batt * h
+        else:
+            t.charged_from_solar_kwh += charge * h
+            if r.mode == "off_grid" and r.load_w is not None:
+                from_solar = min(load, max(0.0, pv - charge))
+                t.house_kwh += load * h
+                t.house_from_solar_kwh += from_solar * h
+                t.house_from_battery_kwh += (load - from_solar) * h
     return t
 
 
 # ---------------------------------------------------------------- wasted solar
 #
-# When the battery is full and nothing draws the surplus (grid on: the house is on
-# its own line; grid off: the house already gets what it needs), the inverter holds
-# the panels back. That loss is not reported, so it is estimated: the panels could
+# When the battery is full and nothing draws the surplus (the house already gets
+# what it needs, or it is on the motor's own line), the inverter holds the panels back. That loss is not reported, so it is estimated: the panels could
 # have made what they usually make at that time of day when nothing holds them back
 # (median of such samples per half-hour over the history window).
 

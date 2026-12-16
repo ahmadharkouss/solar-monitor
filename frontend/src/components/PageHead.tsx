@@ -8,7 +8,7 @@ export function PageHead({ title, live }: { title: string; live?: Live }) {
       <h1>{title}</h1>
       {g && (
         <span key={g.cls} className={`pill ${g.cls} mono pulse-once`} role="status">
-          <span className="led" style={{ background: g.cls === 'on' ? 'var(--on)' : g.cls === 'off' ? 'var(--off)' : 'var(--muted)' }} />
+          <span className="led" style={{ background: g.cls === 'on' ? 'var(--on)' : g.cls === 'motor' ? 'var(--motor)' : g.cls === 'off' ? 'var(--off)' : 'var(--muted)' }} />
           {g.text}
         </span>
       )}
