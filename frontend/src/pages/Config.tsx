@@ -71,7 +71,7 @@ function ChargeCard({ raw, gridMax }: { raw: string; gridMax?: string }) {
   const cap = gridMax ? `, up to ${gridMax}` : ''
   const both = /\+/.test(raw)
   const steps: [Src, string][] | null =
-    both ? [[solar, 'As much as the panels make.'], [GRID, `Tops up the rest${cap}.`], [MOTOR, `Tops up the rest${cap}, the same way.`]]
+    both ? [[solar, 'As much as the panels make.'], [GRID, `Tops up the rest${cap}.`], [MOTOR, `Charges it${cap} (seen at night, about 3.3 kW). With sun too: expected to top up like the grid, not seen yet.`]]
       : /only/i.test(raw) ? [[solar, 'Only source: the grid and the motor never charge the battery.']]
         : /^solar/i.test(raw) ? [[solar, 'First choice.'], [GRID, `Only when there is no solar${cap}.`], [MOTOR, `Only when there is no solar${cap}.`]]
           : /^utility/i.test(raw) ? [[GRID, `First choice${cap}.`], [MOTOR, `First choice${cap}.`], [solar, 'Only when neither is on.']]
