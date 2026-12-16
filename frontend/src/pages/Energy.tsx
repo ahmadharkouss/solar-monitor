@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { DayBars } from '../charts/DayBars'
 import { EnergyFlow, type FlowTotals } from '../charts/EnergyFlow'
+import { DayPeriods } from '../components/DayPeriods'
 import { SourceChart } from '../charts/SourceChart'
 import { PageHead } from '../components/PageHead'
 import { SplitBar } from '../components/SplitBar'
@@ -284,6 +285,8 @@ export function Energy({ live, reading, history, today, day, days, dayStart }: P
           </div>
         )}
       </Panel>
+
+      <DayPeriods days={days} today={today} />
 
       <Note>
         Estimates from 5-minute inverter readings. Solar feeds the house first; the battery (grid off) or the grid (grid on)

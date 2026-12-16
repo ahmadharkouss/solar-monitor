@@ -71,3 +71,22 @@ def test_motor_charging_is_counted_apart_from_the_grid():
     rs = [r(i * 300, "grid", load=0, batt_w=3200, pv=0, hz=51.6) for i in range(12)]
     t = energy_totals(rs, 0, 3600, 1200, motor_min_hz=50.8)
     assert round(t.charged_from_motor_kwh, 2) == 3.2 and t.charged_from_grid_kwh == 0
+
+
+def test_house_by_period():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from solar_monitor.domain.energy import house_by_period, period_of
+
+    tz = ZoneInfo("Asia/Beirut")
+    assert [period_of(h) for h in (0, 5, 6, 11, 12, 16, 17, 21, 22, 23)] == [
+        "night", "night", "morning", "morning", "afternoon", "afternoon", "evening", "evening", "night", "night"]
+    day = int(datetime(2026, 12, 1, tzinfo=tz).timestamp())
+    rs = [r(day + 19 * 3600 + i * 300, "off_grid", load=1200) for i in range(12)]          # evening, on battery
+    rs += [r(day + 9 * 3600 + i * 300, "grid", load=400, hz=49.3) for i in range(12)]      # morning, grid on
+    rs += [r(day + 20 * 3600 + 3600 + i * 300, "grid", load=0, hz=51.7) for i in range(12)]  # motor: not measured
+    out = house_by_period(rs, day, day + 86400, 1200, tz, motor_min_hz=50.8)
+    assert out["evening"]["kwh"] == 1.2 and out["evening"]["s"] == 3600
+    assert out["morning"]["kwh"] == 0.4
+    assert out["night"]["kwh"] == 0 and out["afternoon"]["s"] == 0

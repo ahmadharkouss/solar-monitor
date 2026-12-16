@@ -1,5 +1,7 @@
 // Response shapes of the backend API (backend/src/solar_monitor/services/dashboard.py).
 
+export type DayPeriod = 'morning' | 'afternoon' | 'evening' | 'night'
+
 export type Mode = 'grid' | 'off_grid' | null
 /** What feeds the inverter's AC input: the grid, the generator (motor), or nothing. */
 export type Supply = 'grid' | 'motor' | 'off' | null
@@ -125,6 +127,8 @@ export interface DayLite {
   energy: Energy
   solar_wasted_kwh: number   // estimate: what the panels could have made while held back
   solar_held_back_s: number
+  /** House energy and measured time per period of the local day (not while the motor runs). */
+  house_by_period?: Record<DayPeriod, { kwh: number; s: number }>
 }
 
 export interface DaySummary extends DayLite {

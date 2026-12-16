@@ -17,6 +17,8 @@
   --on: #3AA65C;    --on-ink: #1C6E37;    --on-soft: #E1F3E4;
   --off: #E3A400;   --off-ink: #765300;   --off-soft: #FFF3D0;
   --motor: #7D6650; --motor-ink: #5A4632; --motor-soft: #F1EBE4;
+  /* periods of the day (validated as a categorical set, light and dark) */
+  --tod-morning: #2F9ED0; --tod-afternoon: #D9922B; --tod-evening: #C44E86; --tod-night: #6A5ACD;
   --warn: #E3A400;
   --crit: #D2422E;  --crit-ink: #B3261E;  --crit-soft: #FDE6E2;
   --nodata: #E2E8DF;
@@ -50,6 +52,7 @@
     --on: #3FC57E;    --on-ink: #6FDCA0;    --on-soft: #0F2E1D;
     --off: #FFC23D;   --off-ink: #FFD36E;   --off-soft: #382A09;
     --motor: #C4A27F; --motor-ink: #D9BC9C; --motor-soft: #2E2419;
+    --tod-morning: #3AA3D4; --tod-afternoon: #CF8A2C; --tod-evening: #CF5A90; --tod-night: #7C6EE0;
     --warn: #FFC23D;
     --crit: #FF6B63;  --crit-ink: #FF8A84;  --crit-soft: #3A1514;
     --nodata: #2A332E;
@@ -297,3 +300,14 @@ a.tile:focus-visible { outline: 2px solid var(--batt-ink); outline-offset: 2px; 
 .prio-together { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .prio-raw { font-size: 11px; color: var(--muted); font-family: var(--mono, ui-monospace, monospace); }
 .prio-order { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+
+/* When the house uses the most */
+.tod-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tod-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); }
+.tod-card.top { border-width: 2px; padding: 11px 13px; }
+.tod-head { display: flex; align-items: center; gap: 8px; }
+.tod-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.tod-badge { margin-left: auto; color: #fff; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.tod-v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tod-bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.tod-bar > div { height: 100%; border-radius: 3px; }

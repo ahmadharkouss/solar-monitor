@@ -106,6 +106,41 @@ def energy_totals(readings: Sequence[Reading], start: int, end: int, max_gap_s: 
     return t
 
 
+# ------------------------------------------------------------ time of day
+#
+# Periods of the local day for "when does the house use the most". Night wraps
+# midnight, so on one calendar day it is 00-06 plus 22-24.
+
+PERIODS: dict[str, tuple[int, int]] = {   # name -> (first hour, hour it ends)
+    "morning": (6, 12),
+    "afternoon": (12, 17),
+    "evening": (17, 22),
+    "night": (22, 6),
+}
+
+
+def period_of(hour: int) -> str:
+    for name, (a, b) in PERIODS.items():
+        if (a <= hour < b) if a < b else (hour >= a or hour < b):
+            return name
+    return "night"
+
+
+def house_by_period(readings: Sequence[Reading], start: int, end: int, max_gap_s: int, tz,
+                    motor_min_hz: float | None = None) -> dict[str, dict[str, float]]:
+    """House energy (kWh) and measured time (s) per period of the day. The house is
+    measured whenever it runs through the inverter: grid off, or grid on. While the
+    motor runs it is on its own line, so that time is left out."""
+    out = {name: {"kwh": 0.0, "s": 0} for name in PERIODS}
+    for r, dt in spans(readings, start, end, max_gap_s):
+        if r.load_w is None or supply_of(r, motor_min_hz) not in ("off", "grid"):
+            continue
+        o = out[period_of(datetime.fromtimestamp(r.ts, tz).hour)]
+        o["kwh"] += max(0.0, r.load_w) * dt / 3.6e6
+        o["s"] += dt
+    return {k: {"kwh": round(v["kwh"], 3), "s": v["s"]} for k, v in out.items()}
+
+
 # ---------------------------------------------------------------- wasted solar
 #
 # When the battery is full and nothing draws the surplus (the house already gets

@@ -10,7 +10,7 @@ from typing import Any
 
 from ..config import Settings
 from ..domain.battery import BatteryModel, LoadProfile, offgrid_loads
-from ..domain.energy import energy_totals, solar_profile, wasted_solar
+from ..domain.energy import energy_totals, house_by_period, solar_profile, wasted_solar
 from ..domain.grid import NOMINAL_STEP_S, GridAnalyzer, supply_of
 from ..domain.models import Reading
 from ..storage.base import Storage
@@ -163,6 +163,8 @@ class DashboardService:
             "offgrid_peak_ts": peak_load.ts if peak_load else None,
             "offgrid_high_load_samples": sum(1 for x in loads if rated and x > 0.8 * rated),
             "energy": energy.to_dict(),
+            "house_by_period": house_by_period(day_rs, start, min(end, now), self.grid.max_gap_s,
+                                               self.tz, self.motor_min_hz),
             "solar_wasted_kwh": round(wasted_kwh, 2),   # estimate, see domain/energy.py
             "solar_held_back_s": held_s,
         }
